@@ -33,6 +33,9 @@ export default function App() {
 
   const [rankLevel, setRankLevel] = useState('province'); // 'province' | 'district'
   const [rankOrder, setRankOrder] = useState('max'); // 'max' | 'min'
+  const [enabledBlueYears, setEnabledBlueYears] = useState(() =>
+    HISTORICAL_BLUE_YEARS.map((h) => h.year)
+  );
 
   const activeDept = useMemo(
     () => allDepartments.find((d) => d.ubigeo === selectedUbigeo) || nationalDept,
@@ -73,11 +76,13 @@ export default function App() {
   );
 
   const blueSeriesList = useMemo(() => {
-    return HISTORICAL_BLUE_YEARS.filter((h) => h.year !== selectedYear).map((h) => ({
+    return HISTORICAL_BLUE_YEARS.filter(
+      (h) => h.year !== selectedYear && enabledBlueYears.includes(h.year)
+    ).map((h) => ({
       ...h,
       series: get22MonthSeries(activeDept, h.year, mode),
     }));
-  }, [activeDept, selectedYear, mode]);
+  }, [activeDept, selectedYear, mode, enabledBlueYears]);
 
   const sortedBlueLayers = useMemo(() => {
     return [...blueSeriesList].sort((a, b) => b.series.peak.y - a.series.peak.y);
@@ -618,7 +623,7 @@ export default function App() {
               </g>
 
               {/* Reference Peak Callout (2015–16) */}
-              {selectedYear !== 2015 && (
+              {selectedYear !== 2015 && enabledBlueYears.includes(2015) && (
                 <g>
                   <line
                     x1={xToPx(ref2015.peak.x)}
@@ -818,7 +823,7 @@ export default function App() {
                   <span className="h-2.5 w-2.5 rounded-full bg-[#EA4E1B]" />
                   {selectedYear} (Año activo)
                 </span>
-                {HISTORICAL_BLUE_YEARS.map((h) => (
+                {HISTORICAL_BLUE_YEARS.filter((h) => enabledBlueYears.includes(h.year)).map((h) => (
                   <span key={h.year} className="inline-flex items-center gap-1.5">
                     <span
                       className="h-2.5 w-2.5 rounded-full"
@@ -989,19 +994,76 @@ export default function App() {
               {rankingRows.map((row) => (
                 <div
                   key={row.ubigeo}
-                  className="flex items-center justify-between px-3 py-2 transition hover:bg-slate-50/80"
+                  className="flex items-center justify-between px-3 py-1.5 transition hover:bg-slate-50/80"
                 >
                   <div className="min-w-0 pr-3">
                     <div className="truncate text-xs font-bold tracking-wide text-slate-900">
                       {row.title}
                     </div>
-                    <div className="text-[11px] text-slate-400">{row.subtitle}</div>
+                    <div className="text-[10px] text-slate-400">{row.subtitle}</div>
                   </div>
                   <div className="shrink-0 text-sm font-bold text-[#0B5C55]">
                     {row.val.toFixed(2)}
                   </div>
                 </div>
               ))}
+            </div>
+          </div>
+
+          {/* Checkboxes para elegir qué franjas azules aparecen */}
+          <div className="shrink-0 border-t border-slate-200 pt-2.5">
+            <div className="mb-1.5 flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-700">
+                Franjas azules ({enabledBlueYears.length}/{HISTORICAL_BLUE_YEARS.length})
+              </span>
+              <div className="flex items-center gap-2.5 text-[11px]">
+                <button
+                  onClick={() =>
+                    setEnabledBlueYears(HISTORICAL_BLUE_YEARS.map((h) => h.year))
+                  }
+                  className="font-semibold text-[#0B4F4A] hover:underline"
+                >
+                  Todas
+                </button>
+                <button
+                  onClick={() => setEnabledBlueYears([])}
+                  className="text-slate-400 hover:text-slate-700 hover:underline"
+                >
+                  Ninguna
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
+              {HISTORICAL_BLUE_YEARS.map((h) => {
+                const checked = enabledBlueYears.includes(h.year);
+                return (
+                  <label
+                    key={h.year}
+                    className="flex cursor-pointer items-center gap-2 py-0.5 text-slate-700 hover:text-slate-950"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() =>
+                        setEnabledBlueYears((prev) =>
+                          prev.includes(h.year)
+                            ? prev.filter((y) => y !== h.year)
+                            : [...prev, h.year]
+                        )
+                      }
+                      className="accent-[#0B4F4A]"
+                    />
+                    <span
+                      className="h-2.5 w-2.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: h.fill }}
+                    />
+                    <span className={checked ? 'font-semibold' : 'text-slate-400'}>
+                      {h.label}
+                    </span>
+                  </label>
+                );
+              })}
             </div>
           </div>
         </aside>
