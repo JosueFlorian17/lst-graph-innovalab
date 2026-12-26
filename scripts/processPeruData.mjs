@@ -57,6 +57,7 @@ const deptYearlyCSV = parseCSV('C:/Users/Florian/Downloads/lst_mean_yearly_peru_
 const provYearlyCSV = parseCSV('C:/Users/Florian/Downloads/lst_mean_yearly_peru_province_2001-2024.csv');
 const distYearlyCSV = parseCSV('C:/Users/Florian/Downloads/lst_mean_yearly_peru_district_2001-2024.csv');
 const ubigeoProvCSV = parseCSV('C:/Users/Florian/Downloads/ubigeo_provincia.csv');
+const ubigeoDistCSV = parseCSV('C:/Users/Florian/Downloads/ubigeo_distrito.csv');
 
 // Build province metadata lookup by INEI code (6 digits)
 const provMeta = new Map();
@@ -68,6 +69,17 @@ for (const row of ubigeoProvCSV.rows) {
     macroregion: toTitleCase(row[5] || ''),
     capital: row[9] || '',
     altitude: row[12] ? Math.round(parseFloat(row[12])) : null,
+  });
+}
+
+// Build district metadata lookup by INEI code (6 digits)
+const distMeta = new Map();
+for (const row of ubigeoDistCSV.rows) {
+  const inei = row[0].padStart(6, '0');
+  distMeta.set(inei, {
+    name: toTitleCase(row[4] || ''),
+    provName: toTitleCase(row[3] || ''),
+    deptName: DEPT_NAMES[inei.slice(0, 2)] || toTitleCase(row[2] || ''),
   });
 }
 
@@ -127,13 +139,15 @@ const provinces = provYearlyCSV.rows.map((row) => {
 const districts = distYearlyCSV.rows.map((row) => {
   const ubigeo = row[0].padStart(6, '0');
   const provUbigeo = ubigeo.slice(0, 4) + '00';
-  const meta = provMeta.get(provUbigeo);
+  const pMeta = provMeta.get(provUbigeo);
+  const dMeta = distMeta.get(ubigeo);
   const deptName = DEPT_NAMES[ubigeo.slice(0, 2)] || '';
   return {
     ubigeo,
     deptUbigeo: ubigeo.slice(0, 2) + '0000',
     provUbigeo,
-    provName: meta?.name || `Prov. ${provUbigeo}`,
+    name: dMeta?.name || `Distrito ${ubigeo.slice(4)}`,
+    provName: dMeta?.provName || pMeta?.name || `Prov. ${provUbigeo}`,
     deptName,
     yearly: row.slice(1).map(r3),
   };

@@ -164,7 +164,7 @@ export default function HistoricalOverviewPage() {
   const yMonthScale = mode === 'anomaly' ? 1 : (yMax - yMin) / 4.5;
   const isElNinoActive = Boolean(EL_NINO_YEARS[orangeYear]);
   const regionTitle = activeDist
-    ? `Distrito ${activeDist.ubigeo.slice(4)} · ${activeDist.provName}, ${effectiveDept.name}`
+    ? `${activeDist.name} (${activeDist.provName}, ${effectiveDept.name})`
     : activeProv
       ? `${activeProv.name} (${effectiveDept.name})`
       : effectiveDept.name;
@@ -263,7 +263,7 @@ export default function HistoricalOverviewPage() {
             <option value="ALL">Todos ({deptDistricts.length})</option>
             {deptDistricts.map((d) => (
               <option key={d.ubigeo} value={d.ubigeo}>
-                Distrito {d.ubigeo.slice(4)} ({d.provName})
+                {d.name}
               </option>
             ))}
           </select>

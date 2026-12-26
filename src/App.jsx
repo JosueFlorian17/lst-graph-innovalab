@@ -234,10 +234,7 @@ const BLUE_PALETTE_BY_RANK = ['#265EA8', '#447BB8', '#6498C8', '#8EB7DC', '#CBE0
         if (val === null || val === undefined) return null;
         return {
           ubigeo: item.ubigeo,
-          title:
-            rankLevel === 'province'
-              ? item.name.toUpperCase()
-              : item.provName.toUpperCase(),
+          title: item.name.toUpperCase(),
           subtitle: item.ubigeo,
           val,
         };
@@ -383,7 +380,7 @@ const BLUE_PALETTE_BY_RANK = ['#265EA8', '#447BB8', '#6498C8', '#8EB7DC', '#CBE0
                 <option value="ALL">Todos ({deptDistricts.length})</option>
                 {deptDistricts.map((d) => (
                   <option key={d.ubigeo} value={d.ubigeo}>
-                    Distrito {d.ubigeo.slice(4)} ({d.provName})
+                    {d.name}
                   </option>
                 ))}
               </select>
@@ -430,7 +427,7 @@ const BLUE_PALETTE_BY_RANK = ['#265EA8', '#447BB8', '#6498C8', '#8EB7DC', '#CBE0
               <g>
                 <text x="100" y="42" fill="#0F172A" fontSize="28" fontWeight="700">
                   {activeDist
-                    ? `Distrito ${activeDist.ubigeo.slice(4)} · ${activeDist.provName}, ${effectiveDept.name}`
+                    ? `${activeDist.name} (${activeDist.provName}, ${effectiveDept.name})`
                     : activeProv
                       ? `${activeProv.name} (${effectiveDept.name})`
                       : effectiveDept.name}{' '}
