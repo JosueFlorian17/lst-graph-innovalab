@@ -16,11 +16,11 @@ export const EL_NINO_YEARS = {
 };
 
 export const HISTORICAL_BLUE_YEARS = [
-  { year: 2015, label: '2015–16', fill: '#265EA8' },
-  { year: 2023, label: '2023–24', fill: '#447BB8' },
-  { year: 2009, label: '2009–10', fill: '#6498C8' },
-  { year: 2019, label: '2019–20', fill: '#8EB7DC' },
-  { year: 2004, label: '2004–05', fill: '#CBE0F2' },
+  { year: 2015, label: '2015-16', fill: '#265EA8' },
+  { year: 2023, label: '2023-24', fill: '#447BB8' },
+  { year: 2009, label: '2009-10', fill: '#6498C8' },
+  { year: 2019, label: '2019-20', fill: '#8EB7DC' },
+  { year: 2004, label: '2004-05', fill: '#CBE0F2' },
 ];
 
 /**
@@ -330,9 +330,9 @@ export function getInterpretiveSentence(deptName, year, series, yearlyAnom, mode
     const ninoNote = elNinoTag ? ` (coincidente con ${elNinoTag})` : '';
     const annualNote =
       yearlyAnom !== null
-        ? ` En el balance anual, ${year} estuvo ${yearlyAnom >= 0 ? '+' : ''}${yearlyAnom.toFixed(2)} °C respecto al promedio 2001–2020.`
+        ? ` En el balance anual, ${year} estuvo ${yearlyAnom >= 0 ? '+' : ''}${yearlyAnom.toFixed(2)} °C respecto al promedio 2001-2020.`
         : '';
-    return `En ${deptName}, la ventana ${year - 1}–${year + 1}${ninoNote} alcanzó un pico de +${peakVal.toFixed(2)} °C alrededor de ${series.peakMonthLabel}, reflejando ${intensity}.${annualNote}`;
+    return `En ${deptName}, la ventana ${year - 1}-${year + 1}${ninoNote} alcanzó un pico de +${peakVal.toFixed(2)} °C alrededor de ${series.peakMonthLabel}, reflejando ${intensity}.${annualNote}`;
   }
-  return `En ${deptName}, la temperatura superficial promedio (LST) durante la ventana ${year - 1}–${year + 1} alcanzó su máximo de ${peakVal.toFixed(2)} °C en ${series.peakMonthLabel}, mostrando el ciclo estacional real de la superficie terrestre.`;
+  return `En ${deptName}, la temperatura superficial promedio (LST) durante la ventana ${year - 1}-${year + 1} alcanzó su máximo de ${peakVal.toFixed(2)} °C en ${series.peakMonthLabel}, mostrando el ciclo estacional real de la superficie terrestre.`;
 }

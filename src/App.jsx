@@ -436,7 +436,7 @@ const BLUE_PALETTE_BY_RANK = ['#265EA8', '#447BB8', '#6498C8', '#8EB7DC', '#CBE0
                 <text x="100" y="76" fill="#475569" fontSize="20">
                   Media anual:{' '}
                   {activeYearlyMean !== null ? `${activeYearlyMean.toFixed(2)} °C` : '—'} · Base
-                  2001–20: {activeDept.baselineYearly.toFixed(1)} °C · {deptProvinces.length}{' '}
+                  2001-20: {activeDept.baselineYearly.toFixed(1)} °C · {deptProvinces.length}{' '}
                   provincias · {deptDistricts.length} distritos
                 </text>
               </g>
@@ -591,7 +591,7 @@ const BLUE_PALETTE_BY_RANK = ['#265EA8', '#447BB8', '#6498C8', '#8EB7DC', '#CBE0
                 </text>
               </g>
 
-              {/* Reference Peak Callout (2015–16) */}
+              {/* Reference Peak Callout (2015-16) */}
               {selectedYear !== 2015 && enabledBlueYears.includes(2015) && (
                 <g>
                   <line
@@ -635,7 +635,7 @@ const BLUE_PALETTE_BY_RANK = ['#265EA8', '#447BB8', '#6498C8', '#8EB7DC', '#CBE0
                     strokeWidth="6"
                     strokeLinejoin="round"
                   >
-                    El Niño 2015–16
+                    El Niño 2015-16
                   </text>
                 </g>
               )}
@@ -713,7 +713,7 @@ const BLUE_PALETTE_BY_RANK = ['#265EA8', '#447BB8', '#6498C8', '#8EB7DC', '#CBE0
                 strokeWidth="8"
                 strokeLinejoin="round"
               >
-                Línea base: promedio 2001–2020
+                Línea base: promedio 2001-2020
               </text>
 
               {/* Hover Columns (only for months with available data) */}

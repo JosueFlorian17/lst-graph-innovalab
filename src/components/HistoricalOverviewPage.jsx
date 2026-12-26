@@ -701,7 +701,7 @@ export default function HistoricalOverviewPage() {
             strokeWidth="8"
             strokeLinejoin="round"
           >
-            Línea base: promedio 2001–2020
+            Línea base: promedio 2001-2020
           </text>
         </svg>
       </div>
