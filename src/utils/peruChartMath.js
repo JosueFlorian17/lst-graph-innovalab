@@ -236,8 +236,40 @@ export function getRegionAdjusted22MonthSeries(dept, prov, dist, year, mode) {
 }
 
 /**
- * Calcula posiciones dentro de cada franja de color evitando cualquier colisión entre etiquetas
- * y con los recuadros de picos (+X.XX °C).
+ * Ordena las capas de mayor área/promedio (atrás) a menor área/promedio (adelante)
+ * para que las curvas con valores más pequeños queden al frente y no sean tapadas.
+ */
+export function sortLayersBackToFront(layers) {
+  const meanY = (l) => {
+    const arr = l.series.rawValues;
+    return arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0;
+  };
+  return [...layers].sort((a, b) => {
+    const diff = meanY(b) - meanY(a);
+    if (Math.abs(diff) > 0.05) return diff;
+    return b.series.peak.y - a.series.peak.y;
+  });
+}
+
+function interpLayerYAtX(pts, x) {
+  if (!pts.length) return 0;
+  if (x <= pts[0].x) return pts[0].y;
+  if (x >= pts[pts.length - 1].x) return pts[pts.length - 1].y;
+  // Binary search
+  let lo = 0;
+  let hi = pts.length - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (pts[mid].x <= x) lo = mid;
+    else hi = mid;
+  }
+  const t = (x - pts[lo].x) / (pts[hi].x - pts[lo].x || 1);
+  return pts[lo].y + t * (pts[hi].y - pts[lo].y);
+}
+
+/**
+ * Calcula posiciones estrictamente dentro de la franja VISIBLE de cada capa
+ * (por encima de todas las capas dibujadas adelante) y sin colisiones.
  */
 export function placeNonOverlappingLabels(layers, xToPx, yToPx, avoidBoxes = []) {
   const placed = [];
@@ -263,45 +295,59 @@ export function placeNonOverlappingLabels(layers, xToPx, yToPx, avoidBoxes = [])
     return false;
   };
 
-  // Process from frontmost (shortest) to backmost (tallest) so front labels get priority inside their bands
-  const frontToBack = [...layers].reverse();
-  const baseLinePx = yToPx(0);
-
-  for (const layer of frontToBack) {
+  // layers is ordered back-to-front (0 = backmost, n-1 = frontmost)
+  for (let i = layers.length - 1; i >= 0; i--) {
+    const layer = layers[i];
     const pts = layer.series.smoothed;
     if (!pts.length) continue;
 
-    const peakX = layer.series.peak.x;
-    const peakY = layer.series.peak.y;
-    const baseCandidates = [
-      { x: peakX, y: Math.max(0.14, peakY * 0.62) },
-      { x: peakX, y: Math.max(0.14, peakY * 0.40) },
-      { x: peakX, y: Math.max(0.14, peakY * 0.82) },
-    ];
+    const frontLayers = layers.slice(i + 1);
+    const frontMaxAt = (x) => {
+      let m = 0;
+      for (const fl of frontLayers) {
+        const fy = interpLayerYAtX(fl.series.smoothed, x);
+        if (fy > m) m = fy;
+      }
+      return m;
+    };
 
-    // Dense sampling along the curve sorted by height descending so any non-overlapping spot inside the band is found
-    const sampled = [...pts]
-      .filter((_, idx) => idx % 8 === 0)
-      .sort((a, b) => b.y - a.y)
-      .filter((pt) => pt.y > 0.25)
-      .flatMap((pt) => [
-        { x: pt.x, y: Math.max(0.14, pt.y * 0.65) },
-        { x: pt.x, y: Math.max(0.14, pt.y * 0.40) },
-      ]);
+    // Build visible-band candidates across the curve sorted by visible thickness descending
+    const candidates = [];
+    for (let k = 0; k < pts.length; k += 4) {
+      const x = pts[k].x;
+      const topY = pts[k].y;
+      const botY = frontMaxAt(x);
+      const visibleH = topY - botY;
+      if (visibleH <= 0.12) continue;
 
-    const candidates = [...baseCandidates, ...sampled];
+      const topPx = yToPx(topY);
+      const botPx = yToPx(botY);
+      const pxHeight = botPx - topPx;
+      if (pxHeight < 28) continue;
+
+      // Place strictly inside [topPx + 14, botPx - 14]
+      const midY = (topY + botY) / 2;
+      const upperY = botY + visibleH * 0.68;
+      const lowerY = botY + visibleH * 0.34;
+      candidates.push({ x, y: midY, score: pxHeight });
+      if (pxHeight > 60) {
+        candidates.push({ x, y: upperY, score: pxHeight - 10 });
+        candidates.push({ x, y: lowerY, score: pxHeight - 15 });
+      }
+    }
+
+    candidates.sort((a, b) => b.score - a.score);
+
     let chosen = null;
-
     for (const cand of candidates) {
       const cx = xToPx(cand.x);
-      const cy = Math.min(baseLinePx - 20, yToPx(cand.y));
+      const cy = yToPx(cand.y);
       if (!overlapsAny(cx, cy)) {
         chosen = { x: cx, y: cy };
         break;
       }
     }
 
-    // Never draw a label if it would overlap another label or peak callout
     if (!chosen) continue;
 
     placed.push({

@@ -7,6 +7,7 @@ import {
   HISTORICAL_BLUE_YEARS,
   MESES_22,
   placeNonOverlappingLabels,
+  sortLayersBackToFront,
 } from '../utils/peruChartMath';
 
 export default function HistoricalOverviewPage() {
@@ -81,7 +82,7 @@ export default function HistoricalOverviewPage() {
       }));
   }, [effectiveDept, activeProv, activeDist, orangeYear, mode, enabledBlueYears]);
 
-  // Unified layers sorted tallest (back) -> shortest (front)
+  // Unified layers sorted largest area/mean (back) -> smallest (front)
   const sortedAllLayers = useMemo(() => {
     const activeLayer = {
       year: orangeYear,
@@ -91,7 +92,7 @@ export default function HistoricalOverviewPage() {
       series: activeSeries,
     };
     const blues = blueLayers.map((b) => ({ ...b, isActive: false }));
-    return [activeLayer, ...blues].sort((a, b) => b.series.peak.y - a.series.peak.y);
+    return sortLayersBackToFront([activeLayer, ...blues]);
   }, [orangeYear, activeSeries, blueLayers]);
 
   const topBlue = blueLayers[0];

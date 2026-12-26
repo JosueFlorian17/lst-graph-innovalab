@@ -10,6 +10,7 @@ import {
   HISTORICAL_BLUE_YEARS,
   MESES_22,
   placeNonOverlappingLabels,
+  sortLayersBackToFront,
 } from './utils/peruChartMath';
 
 const MIN_YEAR = 2002;
@@ -117,7 +118,7 @@ const BLUE_PALETTE_BY_RANK = ['#265EA8', '#447BB8', '#6498C8', '#8EB7DC', '#CBE0
       }));
   }, [blueSeriesList]);
 
-  // Unified layers sorted from tallest (back) to shortest (front) so shorter curves are never hidden
+  // Unified layers sorted from largest average/area (back) to smallest (front)
   const sortedAllLayers = useMemo(() => {
     const activeLayer = {
       year: selectedYear,
@@ -127,7 +128,7 @@ const BLUE_PALETTE_BY_RANK = ['#265EA8', '#447BB8', '#6498C8', '#8EB7DC', '#CBE0
       series: activeSeries,
     };
     const blues = sortedBlueLayers.map((b) => ({ ...b, isActive: false }));
-    return [activeLayer, ...blues].sort((a, b) => b.series.peak.y - a.series.peak.y);
+    return sortLayersBackToFront([activeLayer, ...blues]);
   }, [selectedYear, activeSeries, sortedBlueLayers]);
 
   const ref2015 = useMemo(
