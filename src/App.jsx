@@ -262,8 +262,9 @@ export default function App() {
 
       {pageTab === 'overview' ? (
         <HistoricalOverviewPage
-          onSelectDepartment={(ubigeo) => {
+          onSelectDepartment={(ubigeo, yr) => {
             setSelectedUbigeo(ubigeo);
+            if (yr) setSelectedYear(yr);
             setPageTab('explorer');
           }}
         />
