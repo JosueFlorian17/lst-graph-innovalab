@@ -122,6 +122,8 @@ export default function HistoricalOverviewPage() {
     [effectiveDept, activeProv, orangeYear, mode]
   );
 
+  const BLUE_PALETTE_BY_RANK = ['#265EA8', '#447BB8', '#6498C8', '#8EB7DC', '#CBE0F2'];
+
   const blueLayers = useMemo(() => {
     return HISTORICAL_BLUE_YEARS.filter(
       (h) => h.year !== orangeYear && enabledBlueYears.includes(h.year)
@@ -130,7 +132,11 @@ export default function HistoricalOverviewPage() {
         ...h,
         series: getProvinceAdjusted22MonthSeries(effectiveDept, activeProv, h.year, mode),
       }))
-      .sort((a, b) => b.series.peak.y - a.series.peak.y);
+      .sort((a, b) => b.series.peak.y - a.series.peak.y)
+      .map((layer, idx) => ({
+        ...layer,
+        fill: BLUE_PALETTE_BY_RANK[Math.min(idx, BLUE_PALETTE_BY_RANK.length - 1)],
+      }));
   }, [effectiveDept, activeProv, orangeYear, mode, enabledBlueYears]);
 
   // Unified layers sorted tallest (back) -> shortest (front)
@@ -475,7 +481,7 @@ export default function HistoricalOverviewPage() {
                 key={`${layer.year}-${layer.isActive ? 'act' : 'hist'}`}
                 d={buildAreaPath(layer.series.smoothed)}
                 fill={layer.fill}
-                fillOpacity={layer.isActive ? '0.92' : '0.82'}
+                fillOpacity="1"
                 stroke="white"
                 strokeWidth="2.6"
               />
