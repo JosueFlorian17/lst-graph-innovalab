@@ -239,16 +239,27 @@ export default function App() {
 
   const placedLabels = useMemo(() => {
     const avoid = [
-      // Avoid active peak callout on top-left
-      { x1: activePeakLabelX - 10, y1: activePeakY - 62, x2: activePeakLabelX + 430, y2: activePeakY + 8 },
+      // Avoid active peak callout text + dotted line
+      {
+        x1: activePeakLabelX - 20,
+        y1: activePeakY - 75,
+        x2: activePeakLabelX + 490,
+        y2: activePeakY + 20,
+      },
+      {
+        x1: activePeakLabelX,
+        y1: activePeakY - 16,
+        x2: xToPx(activeSeries.peak.x) + 16,
+        y2: activePeakY + 16,
+      },
     ];
     if (selectedYear !== 2015 && enabledBlueYears.includes(2015)) {
       const refY = yToPx(ref2015.peak.y);
       const refX = xToPx(Math.min(19.3, ref2015.peak.x + 2.2));
-      avoid.push({ x1: refX - 10, y1: refY - 30, x2: refX + 210, y2: refY + 45 });
+      avoid.push({ x1: refX - 20, y1: refY - 35, x2: refX + 230, y2: refY + 50 });
     }
     return placeNonOverlappingLabels(sortedAllLayers, xToPx, yToPx, avoid);
-  }, [sortedAllLayers, activePeakLabelX, activePeakY, selectedYear, enabledBlueYears, ref2015, yMax, yMin]);
+  }, [sortedAllLayers, activePeakLabelX, activePeakY, activeSeries, selectedYear, enabledBlueYears, ref2015, yMax, yMin]);
 
   return (
     <div className="min-h-screen bg-white text-slate-900 lg:flex lg:h-screen lg:flex-col lg:overflow-hidden">

@@ -88,18 +88,26 @@ export default function HistoricalOverviewPage() {
   const effectiveDept = useMemo(() => {
     if (!activeProv) return activeDept;
     const placedLabels = useMemo(() => {
+    const activePeakY = yToPx(activeSeries.peak.y);
+    const activePeakX = xToPx(0.3);
     const avoid = [
       {
-        x1: xToPx(0.3) - 10,
-        y1: yToPx(activeSeries.peak.y) - 62,
-        x2: xToPx(0.3) + 430,
-        y2: yToPx(activeSeries.peak.y) + 8,
+        x1: activePeakX - 20,
+        y1: activePeakY - 75,
+        x2: activePeakX + 490,
+        y2: activePeakY + 20,
+      },
+      {
+        x1: activePeakX,
+        y1: activePeakY - 16,
+        x2: xToPx(activeSeries.peak.x) + 16,
+        y2: activePeakY + 16,
       },
     ];
     if (topBlue) {
       const refY = yToPx(topBlue.series.peak.y);
       const refX = xToPx(Math.min(19.3, topBlue.series.peak.x + 2.2));
-      avoid.push({ x1: refX - 10, y1: refY - 30, x2: refX + 210, y2: refY + 45 });
+      avoid.push({ x1: refX - 20, y1: refY - 35, x2: refX + 230, y2: refY + 50 });
     }
     return placeNonOverlappingLabels(sortedAllLayers, xToPx, yToPx, avoid);
   }, [sortedAllLayers, activeSeries, topBlue, yMax, yMin]);
@@ -223,18 +231,26 @@ export default function HistoricalOverviewPage() {
   ];
 
   const placedLabels = useMemo(() => {
+    const activePeakY = yToPx(activeSeries.peak.y);
+    const activePeakX = xToPx(0.3);
     const avoid = [
       {
-        x1: xToPx(0.3) - 10,
-        y1: yToPx(activeSeries.peak.y) - 62,
-        x2: xToPx(0.3) + 430,
-        y2: yToPx(activeSeries.peak.y) + 8,
+        x1: activePeakX - 20,
+        y1: activePeakY - 75,
+        x2: activePeakX + 490,
+        y2: activePeakY + 20,
+      },
+      {
+        x1: activePeakX,
+        y1: activePeakY - 16,
+        x2: xToPx(activeSeries.peak.x) + 16,
+        y2: activePeakY + 16,
       },
     ];
     if (topBlue) {
       const refY = yToPx(topBlue.series.peak.y);
       const refX = xToPx(Math.min(19.3, topBlue.series.peak.x + 2.2));
-      avoid.push({ x1: refX - 10, y1: refY - 30, x2: refX + 210, y2: refY + 45 });
+      avoid.push({ x1: refX - 20, y1: refY - 35, x2: refX + 230, y2: refY + 50 });
     }
     return placeNonOverlappingLabels(sortedAllLayers, xToPx, yToPx, avoid);
   }, [sortedAllLayers, activeSeries, topBlue, yMax, yMin]);
@@ -336,18 +352,26 @@ export default function HistoricalOverviewPage() {
           {HISTORICAL_BLUE_YEARS.map((h) => {
             const checked = enabledBlueYears.includes(h.year);
             const placedLabels = useMemo(() => {
+    const activePeakY = yToPx(activeSeries.peak.y);
+    const activePeakX = xToPx(0.3);
     const avoid = [
       {
-        x1: xToPx(0.3) - 10,
-        y1: yToPx(activeSeries.peak.y) - 62,
-        x2: xToPx(0.3) + 430,
-        y2: yToPx(activeSeries.peak.y) + 8,
+        x1: activePeakX - 20,
+        y1: activePeakY - 75,
+        x2: activePeakX + 490,
+        y2: activePeakY + 20,
+      },
+      {
+        x1: activePeakX,
+        y1: activePeakY - 16,
+        x2: xToPx(activeSeries.peak.x) + 16,
+        y2: activePeakY + 16,
       },
     ];
     if (topBlue) {
       const refY = yToPx(topBlue.series.peak.y);
       const refX = xToPx(Math.min(19.3, topBlue.series.peak.x + 2.2));
-      avoid.push({ x1: refX - 10, y1: refY - 30, x2: refX + 210, y2: refY + 45 });
+      avoid.push({ x1: refX - 20, y1: refY - 35, x2: refX + 230, y2: refY + 50 });
     }
     return placeNonOverlappingLabels(sortedAllLayers, xToPx, yToPx, avoid);
   }, [sortedAllLayers, activeSeries, topBlue, yMax, yMin]);
@@ -627,18 +651,26 @@ export default function HistoricalOverviewPage() {
             const yb = yToPx(-0.57 * yMonthScale);
             const yt = yToPx(-0.51 * yMonthScale);
             const placedLabels = useMemo(() => {
+    const activePeakY = yToPx(activeSeries.peak.y);
+    const activePeakX = xToPx(0.3);
     const avoid = [
       {
-        x1: xToPx(0.3) - 10,
-        y1: yToPx(activeSeries.peak.y) - 62,
-        x2: xToPx(0.3) + 430,
-        y2: yToPx(activeSeries.peak.y) + 8,
+        x1: activePeakX - 20,
+        y1: activePeakY - 75,
+        x2: activePeakX + 490,
+        y2: activePeakY + 20,
+      },
+      {
+        x1: activePeakX,
+        y1: activePeakY - 16,
+        x2: xToPx(activeSeries.peak.x) + 16,
+        y2: activePeakY + 16,
       },
     ];
     if (topBlue) {
       const refY = yToPx(topBlue.series.peak.y);
       const refX = xToPx(Math.min(19.3, topBlue.series.peak.x + 2.2));
-      avoid.push({ x1: refX - 10, y1: refY - 30, x2: refX + 210, y2: refY + 45 });
+      avoid.push({ x1: refX - 20, y1: refY - 35, x2: refX + 230, y2: refY + 50 });
     }
     return placeNonOverlappingLabels(sortedAllLayers, xToPx, yToPx, avoid);
   }, [sortedAllLayers, activeSeries, topBlue, yMax, yMin]);

@@ -190,12 +190,17 @@ export function get22MonthSeries(dept, year, mode = 'anomaly') {
  */
 export function placeNonOverlappingLabels(layers, xToPx, yToPx, avoidBoxes = []) {
   const placed = [];
-  const BOX_W = 110;
-  const BOX_H = 30;
+  const BOX_W = 135;
+  const BOX_H = 38;
 
   const overlapsAny = (cx, cy) => {
     for (const b of avoidBoxes) {
-      if (cx + BOX_W / 2 > b.x1 && cx - BOX_W / 2 < b.x2 && cy + BOX_H / 2 > b.y1 && cy - BOX_H / 2 < b.y2) {
+      if (
+        cx + BOX_W / 2 > b.x1 &&
+        cx - BOX_W / 2 < b.x2 &&
+        cy + BOX_H / 2 > b.y1 &&
+        cy - BOX_H / 2 < b.y2
+      ) {
         return true;
       }
     }
@@ -215,49 +220,38 @@ export function placeNonOverlappingLabels(layers, xToPx, yToPx, avoidBoxes = [])
     const pts = layer.series.smoothed;
     if (!pts.length) continue;
 
-    // Candidate points near the peak, then along the curve
     const peakX = layer.series.peak.x;
     const peakY = layer.series.peak.y;
     const baseCandidates = [
-      { x: peakX, y: Math.max(0.12, peakY * 0.62) },
-      { x: peakX, y: Math.max(0.12, peakY * 0.42) },
-      { x: peakX, y: Math.max(0.12, peakY * 0.80) },
+      { x: peakX, y: Math.max(0.14, peakY * 0.62) },
+      { x: peakX, y: Math.max(0.14, peakY * 0.40) },
+      { x: peakX, y: Math.max(0.14, peakY * 0.82) },
     ];
 
-    // Add extra candidates along the curve sorted by height descending
+    // Dense sampling along the curve sorted by height descending so any non-overlapping spot inside the band is found
     const sampled = [...pts]
-      .filter((_, idx) => idx % 14 === 0)
+      .filter((_, idx) => idx % 8 === 0)
       .sort((a, b) => b.y - a.y)
-      .slice(0, 10)
-      .map((pt) => ({ x: pt.x, y: Math.max(0.12, pt.y * 0.58) }));
+      .filter((pt) => pt.y > 0.25)
+      .flatMap((pt) => [
+        { x: pt.x, y: Math.max(0.14, pt.y * 0.65) },
+        { x: pt.x, y: Math.max(0.14, pt.y * 0.40) },
+      ]);
 
     const candidates = [...baseCandidates, ...sampled];
     let chosen = null;
 
     for (const cand of candidates) {
       const cx = xToPx(cand.x);
-      let cy = Math.min(baseLinePx - 18, yToPx(cand.y));
+      const cy = Math.min(baseLinePx - 20, yToPx(cand.y));
       if (!overlapsAny(cx, cy)) {
         chosen = { x: cx, y: cy };
         break;
       }
-      // Try slight vertical nudge inside band
-      for (const dy of [28, -28, 52]) {
-        const ny = Math.min(baseLinePx - 16, cy + dy);
-        if (!overlapsAny(cx, ny)) {
-          chosen = { x: cx, y: ny };
-          break;
-        }
-      }
-      if (chosen) break;
     }
 
-    if (!chosen) {
-      chosen = {
-        x: xToPx(peakX),
-        y: Math.min(baseLinePx - 18, yToPx(Math.max(0.12, peakY * 0.55))),
-      };
-    }
+    // Never draw a label if it would overlap another label or peak callout
+    if (!chosen) continue;
 
     placed.push({
       key: `${layer.year}-${layer.isActive ? 'act' : 'hist'}`,
