@@ -1,5 +1,6 @@
 import { Pause, Play, RotateCcw } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import HistoricalOverviewPage from './components/HistoricalOverviewPage';
 import peruData from './data/peruLstData.json';
 import {
   EL_NINO_YEARS,
@@ -19,6 +20,7 @@ export default function App() {
     [nationalDept]
   );
 
+  const [pageTab, setPageTab] = useState('explorer'); // 'explorer' | 'overview'
   const [selectedUbigeo, setSelectedUbigeo] = useState('000000');
   const [selectedProvUbigeo, setSelectedProvUbigeo] = useState('ALL');
   const [selectedYear, setSelectedYear] = useState(2023);
@@ -226,8 +228,47 @@ export default function App() {
   const activePeakLabelX = xToPx(0.3);
 
   return (
-    <div className="min-h-screen bg-white text-slate-900 lg:h-screen lg:overflow-hidden">
-      <main className="mx-auto grid h-full max-w-[1680px] grid-cols-1 gap-6 px-4 py-3 sm:px-6 lg:grid-cols-12">
+    <div
+      className={`min-h-screen bg-white text-slate-900 ${
+        pageTab === 'explorer' ? 'lg:flex lg:h-screen lg:flex-col lg:overflow-hidden' : ''
+      }`}
+    >
+      {/* Minimal flat page switcher (no heavy header) */}
+      <nav className="mx-auto flex w-full max-w-[1680px] shrink-0 items-center gap-6 border-b border-slate-200 px-4 pt-2.5 sm:px-6">
+        <button
+          onClick={() => setPageTab('explorer')}
+          className={`pb-2 text-xs font-semibold transition sm:text-sm ${
+            pageTab === 'explorer'
+              ? 'border-b-2 border-[#0B4F4A] text-[#0B4F4A]'
+              : 'text-slate-500 hover:text-slate-900'
+          }`}
+        >
+          Explorador por año
+        </button>
+        <button
+          onClick={() => {
+            setIsPlaying(false);
+            setPageTab('overview');
+          }}
+          className={`pb-2 text-xs font-semibold transition sm:text-sm ${
+            pageTab === 'overview'
+              ? 'border-b-2 border-[#0B4F4A] text-[#0B4F4A]'
+              : 'text-slate-500 hover:text-slate-900'
+          }`}
+        >
+          Panorama histórico (Departamentos y Provincias)
+        </button>
+      </nav>
+
+      {pageTab === 'overview' ? (
+        <HistoricalOverviewPage
+          onSelectDepartment={(ubigeo) => {
+            setSelectedUbigeo(ubigeo);
+            setPageTab('explorer');
+          }}
+        />
+      ) : (
+        <main className="mx-auto grid min-h-0 w-full max-w-[1680px] flex-1 grid-cols-1 gap-6 px-4 py-3 sm:px-6 lg:grid-cols-12">
         {/* Left/Main Column: fits 100% inside 1920x1080 without scrolling */}
         <section className="flex min-h-0 flex-col justify-between gap-2 lg:col-span-9">
           {/* Flat Minimal Filters */}
@@ -974,6 +1015,7 @@ export default function App() {
           </div>
         </aside>
       </main>
+      )}
     </div>
   );
 }
