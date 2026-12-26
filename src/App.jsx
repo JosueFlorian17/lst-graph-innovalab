@@ -228,11 +228,7 @@ export default function App() {
   const activePeakLabelX = xToPx(0.3);
 
   return (
-    <div
-      className={`min-h-screen bg-white text-slate-900 ${
-        pageTab === 'explorer' ? 'lg:flex lg:h-screen lg:flex-col lg:overflow-hidden' : ''
-      }`}
-    >
+    <div className="min-h-screen bg-white text-slate-900 lg:flex lg:h-screen lg:flex-col lg:overflow-hidden">
       {/* Minimal flat page switcher (no heavy header) */}
       <nav className="mx-auto flex w-full max-w-[1680px] shrink-0 items-center gap-6 border-b border-slate-200 px-4 pt-2.5 sm:px-6">
         <button
@@ -261,13 +257,7 @@ export default function App() {
       </nav>
 
       {pageTab === 'overview' ? (
-        <HistoricalOverviewPage
-          onSelectDepartment={(ubigeo, yr) => {
-            setSelectedUbigeo(ubigeo);
-            if (yr) setSelectedYear(yr);
-            setPageTab('explorer');
-          }}
-        />
+        <HistoricalOverviewPage />
       ) : (
         <main className="mx-auto grid min-h-0 w-full max-w-[1680px] flex-1 grid-cols-1 gap-6 px-4 py-3 sm:px-6 lg:grid-cols-12">
         {/* Left/Main Column: fits 100% inside 1920x1080 without scrolling */}

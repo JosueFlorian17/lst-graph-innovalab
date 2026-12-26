@@ -1,383 +1,207 @@
 import { useMemo, useState } from 'react';
 import peruData from '../data/peruLstData.json';
 import {
+  EL_NINO_YEARS,
   get22MonthSeries,
   getNationalDepartment,
   HISTORICAL_BLUE_YEARS,
+  MESES_22,
   smoothCurveMonoHFC,
 } from '../utils/peruChartMath';
 
-function MiniDeptChart({ dept, orangeYear, mode, onSelect }) {
+/**
+ * Construye una serie de 22 meses para una provincia combinando la estacionalidad mensual
+ * de su departamento con el nivel anual real de la provincia (del CSV provincial).
+ */
+function getProvinceAdjusted22MonthSeries(dept, prov, year, mode) {
+  const baseSeries = get22MonthSeries(dept, year, mode);
+  if (!prov) return baseSeries;
+
+  const yIdx = Math.min(Math.max(0, year - 2001), prov.yearly.length - 1);
+  const provYearly = prov.yearly[yIdx];
+  const deptYearly = dept.yearly[yIdx];
+  if (provYearly === null || deptYearly === null) return baseSeries;
+
+  const provBase =
+    prov.yearly.slice(0, 20).reduce((a, b) => a + (b ?? 0), 0) / 20;
+  const deptBase = dept.baselineYearly;
+
+  const offset =
+    mode === 'anomaly'
+      ? (provYearly - provBase) - (deptYearly - deptBase)
+      : provYearly - deptYearly;
+
+  const rawValues = baseSeries.rawValues.map((v) =>
+    mode === 'anomaly' ? Math.max(0, v + offset) : v + offset
+  );
+  const xs = baseSeries.xs;
+  const nPts = Math.max(30, Math.round((xs.length / 22) * 260));
+  const smoothed = smoothCurveMonoHFC(xs, rawValues, nPts);
+
+  let peak = smoothed[0] || { x: 1, y: 0 };
+  let peakMonthIdx = 0;
+  for (let i = 0; i < rawValues.length; i++) {
+    if (rawValues[i] > rawValues[peakMonthIdx]) peakMonthIdx = i;
+  }
+  for (const pt of smoothed) {
+    if (pt.y > peak.y) peak = pt;
+  }
+
+  return {
+    ...baseSeries,
+    rawValues,
+    smoothed,
+    peak,
+    peakMonthLabel: MESES_22[peakMonthIdx] || 'Ene',
+  };
+}
+
+export default function HistoricalOverviewPage() {
+  const nationalDept = useMemo(() => getNationalDepartment(), []);
+  const allDepts = useMemo(() => [nationalDept, ...peruData.departments], [nationalDept]);
+
+  const [selectedUbigeo, setSelectedUbigeo] = useState('000000');
+  const [selectedProvUbigeo, setSelectedProvUbigeo] = useState('ALL');
+  const [orangeYear, setOrangeYear] = useState(2023);
+  const [mode, setMode] = useState('anomaly');
+
+  const activeDept = useMemo(
+    () => allDepts.find((d) => d.ubigeo === selectedUbigeo) || nationalDept,
+    [allDepts, selectedUbigeo, nationalDept]
+  );
+
+  const deptProvinces = useMemo(() => {
+    if (selectedUbigeo === '000000') return peruData.provinces;
+    return peruData.provinces.filter((p) => p.deptUbigeo === selectedUbigeo);
+  }, [selectedUbigeo]);
+
+  const activeProv = useMemo(() => {
+    if (selectedProvUbigeo === 'ALL') return null;
+    return deptProvinces.find((p) => p.ubigeo === selectedProvUbigeo) || null;
+  }, [deptProvinces, selectedProvUbigeo]);
+
+  // If a province from another department was picked, resolve its parent department
+  const effectiveDept = useMemo(() => {
+    if (!activeProv) return activeDept;
+    return (
+      peruData.departments.find((d) => d.ubigeo === activeProv.deptUbigeo) || activeDept
+    );
+  }, [activeProv, activeDept]);
+
   const activeSeries = useMemo(
-    () => get22MonthSeries(dept, orangeYear, mode),
-    [dept, orangeYear, mode]
+    () => getProvinceAdjusted22MonthSeries(effectiveDept, activeProv, orangeYear, mode),
+    [effectiveDept, activeProv, orangeYear, mode]
   );
 
   const blueLayers = useMemo(() => {
     return HISTORICAL_BLUE_YEARS.filter((h) => h.year !== orangeYear)
       .map((h) => ({
         ...h,
-        series: get22MonthSeries(dept, h.year, mode),
+        series: getProvinceAdjusted22MonthSeries(effectiveDept, activeProv, h.year, mode),
       }))
       .sort((a, b) => b.series.peak.y - a.series.peak.y);
-  }, [dept, orangeYear, mode]);
+  }, [effectiveDept, activeProv, orangeYear, mode]);
 
-  const maxHistPeak = blueLayers[0]?.series.peak ?? { x: 1, y: 0 };
+  const topBlue = blueLayers[0];
+
+  // 1920 x 1080 Copernicus layout
+  const SVG_W = 1920;
+  const SVG_H = 1080;
+  const PAD = { top: 290, right: 70, bottom: 160, left: 100 };
+
   const yMax = useMemo(() => {
+    if (mode === 'anomaly') {
+      const m = Math.max(
+        3.4,
+        activeSeries.peak.y,
+        ...blueLayers.map((b) => b.series.peak.y)
+      );
+      return Math.ceil((m + 0.35) * 2) / 2;
+    }
     const m = Math.max(
-      mode === 'anomaly' ? 3.2 : 35,
-      activeSeries.peak.y,
-      ...blueLayers.map((b) => b.series.peak.y)
+      ...activeSeries.rawValues,
+      ...blueLayers.flatMap((b) => b.series.rawValues)
     );
-    return mode === 'anomaly' ? Math.ceil(m * 2) / 2 : Math.ceil(m / 5) * 5 + 2;
+    return Math.ceil(m / 5) * 5 + 3;
   }, [mode, activeSeries, blueLayers]);
 
-  const W = 480;
-  const H = 220;
-  const PAD = { t: 28, r: 16, b: 26, l: 38 };
-  const xPx = (x) => PAD.l + (x / 23) * (W - PAD.l - PAD.r);
-  const yPx = (y) => PAD.t + ((yMax - y) / yMax) * (H - PAD.t - PAD.b);
+  const yMin = mode === 'anomaly' ? -0.78 : -10;
+  const xToPx = (x) => PAD.left + (x / 23) * (SVG_W - PAD.left - PAD.right);
+  const yToPx = (y) =>
+    PAD.top + ((yMax - y) / (yMax - yMin)) * (SVG_H - PAD.top - PAD.bottom);
 
-  const area = (pts) => {
+  const buildAreaPath = (pts) => {
     if (!pts.length) return '';
-    const base = yPx(0);
-    return `M ${xPx(pts[0].x).toFixed(1)},${base.toFixed(1)} L ${pts
-      .map((p) => `${xPx(p.x).toFixed(1)},${yPx(p.y).toFixed(1)}`)
-      .join(' L ')} L ${xPx(pts[pts.length - 1].x).toFixed(1)},${base.toFixed(1)} Z`;
+    const basePx = yToPx(0);
+    return `M ${xToPx(pts[0].x).toFixed(1)},${basePx.toFixed(1)} L ${pts
+      .map((p) => `${xToPx(p.x).toFixed(1)},${yToPx(p.y).toFixed(1)}`)
+      .join(' L ')} L ${xToPx(pts[pts.length - 1].x).toFixed(1)},${basePx.toFixed(1)} Z`;
   };
 
-  const line = (pts) => {
+  const buildLinePath = (pts) => {
     if (!pts.length) return '';
-    return `M ${pts.map((p) => `${xPx(p.x).toFixed(1)},${yPx(p.y).toFixed(1)}`).join(' L ')}`;
+    return `M ${pts.map((p) => `${xToPx(p.x).toFixed(1)},${yToPx(p.y).toFixed(1)}`).join(' L ')}`;
   };
 
-  return (
-    <div
-      onClick={() => onSelect(dept.ubigeo, orangeYear)}
-      className="group cursor-pointer border-b border-slate-200 pb-4 transition hover:border-[#0B4F4A]"
-    >
-      <div className="mb-1 flex items-baseline justify-between gap-2">
-        <h3 className="truncate text-sm font-bold text-slate-900 group-hover:text-[#0B4F4A]">
-          {dept.name}
-        </h3>
-        <div className="shrink-0 text-xs font-semibold">
-          <span className="text-[#EA4E1B]">
-            {orangeYear}:{' '}
-            {mode === 'anomaly'
-              ? `+${activeSeries.peak.y.toFixed(2)}°`
-              : `${activeSeries.peak.y.toFixed(1)}°`}
-          </span>
-          <span className="ml-2 text-[#1D3E6E]">
-            Máx ({blueLayers[0]?.label}):{' '}
-            {mode === 'anomaly'
-              ? `+${maxHistPeak.y.toFixed(2)}°`
-              : `${maxHistPeak.y.toFixed(1)}°`}
-          </span>
-        </div>
-      </div>
-
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full select-none">
-        {[0, yMax / 2, yMax].map((v) => (
-          <g key={v}>
-            <line
-              x1={xPx(0)}
-              x2={xPx(23)}
-              y1={yPx(v)}
-              y2={yPx(v)}
-              stroke="#E2E8F0"
-              strokeWidth="1"
-            />
-            <text
-              x={PAD.l - 6}
-              y={yPx(v) + 4}
-              textAnchor="end"
-              fill="#94A3B8"
-              fontSize="10"
-            >
-              {mode === 'anomaly' ? (v === 0 ? '0' : `+${v.toFixed(1)}°`) : `${v.toFixed(0)}°`}
-            </text>
-          </g>
-        ))}
-
-        {blueLayers.map((layer) =>
-          mode === 'anomaly' ? (
-            <path
-              key={layer.year}
-              d={area(layer.series.smoothed)}
-              fill={layer.fill}
-              fillOpacity="0.55"
-              stroke="white"
-              strokeWidth="1"
-            />
-          ) : (
-            <path
-              key={layer.year}
-              d={line(layer.series.smoothed)}
-              fill="none"
-              stroke={layer.fill}
-              strokeOpacity="0.7"
-              strokeWidth="1.4"
-            />
-          )
-        )}
-
-        <path
-          d={area(activeSeries.smoothed)}
-          fill="#EA4E1B"
-          fillOpacity={mode === 'anomaly' ? '0.88' : '0.24'}
-          stroke={mode === 'anomaly' ? 'white' : '#EA4E1B'}
-          strokeWidth="1.6"
-        />
-
-        {/* Label for top historical peak */}
-        <text
-          x={xPx(maxHistPeak.x)}
-          y={Math.max(14, yPx(maxHistPeak.y) - 6)}
-          textAnchor="middle"
-          fill="#1D3E6E"
-          fontSize="11"
-          fontWeight="700"
-          paintOrder="stroke"
-          stroke="white"
-          strokeWidth="3"
-        >
-          {blueLayers[0]?.label}
-        </text>
-
-        {/* Label for selected orange year */}
-        <text
-          x={xPx(activeSeries.peak.x)}
-          y={Math.max(14, yPx(activeSeries.peak.y) - 6)}
-          textAnchor="middle"
-          fill="#EA4E1B"
-          fontSize="11"
-          fontWeight="800"
-          paintOrder="stroke"
-          stroke="white"
-          strokeWidth="3"
-        >
-          {orangeYear}
-        </text>
-
-        <text x={xPx(1)} y={H - 6} fill="#94A3B8" fontSize="10">
-          Sep
-        </text>
-        <text
-          x={xPx(11.5)}
-          y={H - 6}
-          fill="#EA4E1B"
-          fontSize="10"
-          fontWeight="700"
-          textAnchor="middle"
-        >
-          {orangeYear === 2025 ? '2025 (hasta Jul)' : orangeYear}
-        </text>
-        <text x={xPx(22)} y={H - 6} fill="#94A3B8" fontSize="10" textAnchor="end">
-          Jun
-        </text>
-      </svg>
-    </div>
-  );
-}
-
-function MiniProvChart({ prov, orangeYear, mode }) {
-  const effectiveYear = Math.min(orangeYear, 2024);
-  const base20 = useMemo(() => {
-    const slice = prov.yearly.slice(0, 20).filter((v) => v !== null);
-    return slice.length ? slice.reduce((a, b) => a + b, 0) / slice.length : 0;
-  }, [prov]);
-
-  const series = useMemo(() => {
-    const xs = [];
-    const ys = [];
-    for (let i = 0; i < prov.yearly.length; i++) {
-      const v = prov.yearly[i];
-      if (v === null || v === undefined) continue;
-      xs.push(i + 1);
-      ys.push(mode === 'anomaly' ? Math.max(0, v - base20) : v);
-    }
-    const smoothed = smoothCurveMonoHFC(xs, ys, 120);
-    let maxVal = 0;
-    let maxYr = 2001;
-    for (let i = 0; i < ys.length; i++) {
-      if (ys[i] >= maxVal) {
-        maxVal = ys[i];
-        maxYr = 2001 + i;
+  const wavePaths = useMemo(() => {
+    const waveScale = mode === 'anomaly' ? 1 : (yMax - yMin) / 4.5;
+    return [0, 1, 2, 3].map((i) => {
+      const pts = [];
+      const n = 320;
+      for (let k = 0; k < n; k++) {
+        const x = 1 + (21 * k) / (n - 1);
+        const y = (-0.09 - i * 0.052 + 0.015 * Math.sin(11 * x)) * waveScale;
+        pts.push({ x, y });
       }
+      return { id: i, alpha: 0.65 - i * 0.12, d: buildLinePath(pts) };
+    });
+  }, [mode, yMax, yMin]);
+
+  const yTicks = useMemo(() => {
+    if (mode === 'anomaly') {
+      const ticks = [0, 1, 2, 3];
+      if (yMax >= 4.2) ticks.push(4);
+      if (yMax >= 5.2) ticks.push(5);
+      return ticks.map((v) => ({ v, label: v === 0 ? '0' : `+${v}°C` }));
     }
-    const selectedIdx = Math.max(0, Math.min(ys.length - 1, effectiveYear - 2001));
-    const selectedVal = ys[selectedIdx] ?? 0;
-    return { smoothed, maxVal, maxYr, selectedVal };
-  }, [prov, mode, base20, effectiveYear]);
+    const ticks = [];
+    for (let v = 0; v <= yMax; v += 10) ticks.push({ v, label: `${v}°C` });
+    return ticks;
+  }, [mode, yMax]);
 
-  const yMax =
-    mode === 'anomaly' ? Math.max(2.5, series.maxVal + 0.4) : Math.max(35, series.maxVal + 3);
-  const W = 420;
-  const H = 180;
-  const PAD = { t: 22, r: 14, b: 24, l: 34 };
-  const xPx = (x) => PAD.l + ((x - 1) / 23) * (W - PAD.l - PAD.r);
-  const yPx = (y) => PAD.t + ((yMax - y) / yMax) * (H - PAD.t - PAD.b);
+  const yMonthScale = mode === 'anomaly' ? 1 : (yMax - yMin) / 4.5;
+  const isElNinoActive = Boolean(EL_NINO_YEARS[orangeYear]);
+  const regionTitle = activeProv
+    ? `${activeProv.name} (${effectiveDept.name})`
+    : effectiveDept.name;
 
-  const area = (pts) => {
-    if (!pts.length) return '';
-    const base = yPx(0);
-    return `M ${xPx(pts[0].x).toFixed(1)},${base.toFixed(1)} L ${pts
-      .map((p) => `${xPx(p.x).toFixed(1)},${yPx(p.y).toFixed(1)}`)
-      .join(' L ')} L ${xPx(pts[pts.length - 1].x).toFixed(1)},${base.toFixed(1)} Z`;
-  };
-
-  const selX = xPx(effectiveYear - 2000);
-  const selY = yPx(series.selectedVal);
+  const brackets = [
+    { xini: 0.65, xfin: 4.35, label: `Año previo (${orangeYear - 1})` },
+    {
+      xini: 4.65,
+      xfin: 16.35,
+      label: isElNinoActive ? `Año El Niño (${orangeYear})` : `Año ${orangeYear}`,
+      highlight: isElNinoActive,
+    },
+    { xini: 16.65, xfin: 22.35, label: `Año siguiente (${orangeYear + 1})` },
+  ];
 
   return (
-    <div className="border-b border-slate-200 pb-3">
-      <div className="mb-1 flex items-baseline justify-between gap-2">
-        <div className="min-w-0 truncate">
-          <span className="text-xs font-bold text-slate-900">{prov.name.toUpperCase()}</span>
-          <span className="ml-1.5 text-[11px] text-slate-400">{prov.deptName}</span>
-        </div>
-        <div className="shrink-0 text-[11px] font-semibold">
-          <span className="text-[#EA4E1B]">
-            {effectiveYear}:{' '}
-            {mode === 'anomaly'
-              ? `+${series.selectedVal.toFixed(2)}°`
-              : `${series.selectedVal.toFixed(1)}°`}
-          </span>
-          <span className="ml-2 text-[#1D3E6E]">
-            Máx ({series.maxYr}):{' '}
-            {mode === 'anomaly'
-              ? `+${series.maxVal.toFixed(2)}°`
-              : `${series.maxVal.toFixed(1)}°`}
-          </span>
-        </div>
-      </div>
-
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full select-none">
-        {[0, yMax / 2, yMax].map((v) => (
-          <g key={v}>
-            <line
-              x1={xPx(1)}
-              x2={xPx(24)}
-              y1={yPx(v)}
-              y2={yPx(v)}
-              stroke="#E2E8F0"
-              strokeWidth="1"
-            />
-            <text x={PAD.l - 5} y={yPx(v) + 4} textAnchor="end" fill="#94A3B8" fontSize="9">
-              {mode === 'anomaly' ? (v === 0 ? '0' : `+${v.toFixed(1)}°`) : `${v.toFixed(0)}°`}
-            </text>
-          </g>
-        ))}
-
-        <path
-          d={area(series.smoothed)}
-          fill="#447BB8"
-          fillOpacity="0.52"
-          stroke="#265EA8"
-          strokeWidth="1.5"
-        />
-
-        {/* Selected orange year highlight */}
-        <line
-          x1={selX}
-          x2={selX}
-          y1={yPx(0)}
-          y2={selY}
-          stroke="#EA4E1B"
-          strokeWidth="2"
-          strokeDasharray="3 2"
-        />
-        <circle cx={selX} cy={selY} r="5" fill="#EA4E1B" stroke="white" strokeWidth="1.5" />
-
-        <text x={xPx(1)} y={H - 5} fill="#94A3B8" fontSize="9">
-          2001
-        </text>
-        <text
-          x={selX}
-          y={H - 5}
-          fill="#EA4E1B"
-          fontSize="9"
-          fontWeight="700"
-          textAnchor="middle"
-        >
-          {effectiveYear}
-        </text>
-        <text x={xPx(24)} y={H - 5} fill="#94A3B8" fontSize="9" textAnchor="end">
-          2024
-        </text>
-      </svg>
-    </div>
-  );
-}
-
-export default function HistoricalOverviewPage({ onSelectDepartment }) {
-  const nationalDept = useMemo(() => getNationalDepartment(), []);
-  const allDepts = useMemo(() => [nationalDept, ...peruData.departments], [nationalDept]);
-
-  const [scope, setScope] = useState('department'); // 'department' | 'province'
-  const [deptFilter, setDeptFilter] = useState('ALL');
-  const [provFilter, setProvFilter] = useState('ALL');
-  const [orangeYear, setOrangeYear] = useState(2025);
-  const [mode, setMode] = useState('anomaly');
-
-  const filteredDepts = useMemo(() => {
-    if (deptFilter === 'ALL') return allDepts;
-    return allDepts.filter((d) => d.ubigeo === deptFilter);
-  }, [allDepts, deptFilter]);
-
-  const availableProvsForDept = useMemo(() => {
-    if (deptFilter === 'ALL' || deptFilter === '000000') return peruData.provinces;
-    return peruData.provinces.filter((p) => p.deptUbigeo === deptFilter);
-  }, [deptFilter]);
-
-  const filteredProvinces = useMemo(() => {
-    let list = availableProvsForDept;
-    if (provFilter !== 'ALL') {
-      list = list.filter((p) => p.ubigeo === provFilter);
-    }
-    return list;
-  }, [availableProvsForDept, provFilter]);
-
-  return (
-    <div className="mx-auto max-w-[1680px] px-4 py-4 sm:px-6">
-      {/* Flat Filters Bar */}
-      <div className="mb-5 grid grid-cols-1 gap-4 border-b border-slate-200 pb-4 lg:grid-cols-12 lg:items-end">
-        <div className="flex items-center gap-5 text-sm lg:col-span-3">
-          <button
-            onClick={() => setScope('department')}
-            className={`pb-1 font-semibold transition ${
-              scope === 'department'
-                ? 'border-b-2 border-[#0B4F4A] text-[#0B4F4A]'
-                : 'text-slate-500 hover:text-slate-900'
-            }`}
-          >
-            Departamentos ({filteredDepts.length})
-          </button>
-          <button
-            onClick={() => setScope('province')}
-            className={`pb-1 font-semibold transition ${
-              scope === 'province'
-                ? 'border-b-2 border-[#0B4F4A] text-[#0B4F4A]'
-                : 'text-slate-500 hover:text-slate-900'
-            }`}
-          >
-            Provincias ({filteredProvinces.length})
-          </button>
-        </div>
-
-        <div className="lg:col-span-3">
+    <div className="mx-auto flex min-h-0 w-full max-w-[1680px] flex-1 flex-col justify-between gap-2 px-4 py-3 sm:px-6">
+      {/* Top Filters: Departamento + Provincia + Año en naranja + Escala */}
+      <div className="grid shrink-0 grid-cols-1 gap-4 border-b border-slate-200 pb-2.5 sm:grid-cols-4">
+        <div>
           <label className="mb-0.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">
             Departamento
           </label>
           <select
-            value={deptFilter}
+            value={selectedUbigeo}
             onChange={(e) => {
-              setDeptFilter(e.target.value);
-              setProvFilter('ALL');
+              setSelectedUbigeo(e.target.value);
+              setSelectedProvUbigeo('ALL');
             }}
-            className="w-full border-b border-slate-300 bg-transparent py-1 text-xs font-semibold text-slate-900 focus:border-[#0B4F4A] focus:outline-none"
+            className="w-full border-b border-slate-300 bg-transparent py-1 text-sm font-semibold text-slate-900 focus:border-[#0B4F4A] focus:outline-none"
           >
-            <option value="ALL">Todos los departamentos</option>
             {allDepts.map((d) => (
               <option key={d.ubigeo} value={d.ubigeo}>
                 {d.ubigeo === '000000' ? d.name : `${d.code2} – ${d.name}`}
@@ -386,35 +210,32 @@ export default function HistoricalOverviewPage({ onSelectDepartment }) {
           </select>
         </div>
 
-        <div className="lg:col-span-2">
+        <div>
           <label className="mb-0.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">
             Provincia
           </label>
           <select
-            value={provFilter}
-            onChange={(e) => {
-              setProvFilter(e.target.value);
-              if (e.target.value !== 'ALL') setScope('province');
-            }}
-            className="w-full border-b border-slate-300 bg-transparent py-1 text-xs font-semibold text-slate-900 focus:border-[#0B4F4A] focus:outline-none"
+            value={selectedProvUbigeo}
+            onChange={(e) => setSelectedProvUbigeo(e.target.value)}
+            className="w-full border-b border-slate-300 bg-transparent py-1 text-sm font-semibold text-slate-900 focus:border-[#0B4F4A] focus:outline-none"
           >
-            <option value="ALL">Todas ({availableProvsForDept.length})</option>
-            {availableProvsForDept.map((p) => (
+            <option value="ALL">Todas ({deptProvinces.length})</option>
+            {deptProvinces.map((p) => (
               <option key={p.ubigeo} value={p.ubigeo}>
-                {p.name}
+                {p.name} ({p.ubigeo})
               </option>
             ))}
           </select>
         </div>
 
-        <div className="lg:col-span-2">
+        <div>
           <label className="mb-0.5 block text-[10px] font-bold uppercase tracking-wider text-[#EA4E1B]">
             Año en naranja
           </label>
           <select
             value={orangeYear}
             onChange={(e) => setOrangeYear(Number(e.target.value))}
-            className="w-full border-b border-[#EA4E1B] bg-transparent py-1 text-xs font-bold text-[#EA4E1B] focus:outline-none"
+            className="w-full border-b border-[#EA4E1B] bg-transparent py-1 text-sm font-bold text-[#EA4E1B] focus:outline-none"
           >
             {Array.from({ length: 24 }, (_, i) => 2025 - i).map((yr) => (
               <option key={yr} value={yr} className="text-slate-900">
@@ -424,76 +245,395 @@ export default function HistoricalOverviewPage({ onSelectDepartment }) {
           </select>
         </div>
 
-        <div className="flex items-center gap-4 py-1 text-xs lg:col-span-2">
-          <label className="flex cursor-pointer items-center gap-1.5 font-medium text-slate-800">
-            <input
-              type="radio"
-              name="histMode"
-              checked={mode === 'anomaly'}
-              onChange={() => setMode('anomaly')}
-              className="accent-[#EA4E1B]"
-            />
-            <span>Grados extra (°C)</span>
+        <div>
+          <label className="mb-0.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            Escala (°C)
           </label>
-          <label className="flex cursor-pointer items-center gap-1.5 font-medium text-slate-800">
-            <input
-              type="radio"
-              name="histMode"
-              checked={mode === 'lst'}
-              onChange={() => setMode('lst')}
-              className="accent-[#0B4F4A]"
-            />
-            <span>Temp. real (°C)</span>
-          </label>
+          <div className="flex items-center gap-4 py-1 text-sm">
+            <label className="flex cursor-pointer items-center gap-1.5 font-medium text-slate-800">
+              <input
+                type="radio"
+                name="histOverviewMode"
+                checked={mode === 'anomaly'}
+                onChange={() => setMode('anomaly')}
+                className="accent-[#EA4E1B]"
+              />
+              <span>Grados extra (°C)</span>
+            </label>
+            <label className="flex cursor-pointer items-center gap-1.5 font-medium text-slate-800">
+              <input
+                type="radio"
+                name="histOverviewMode"
+                checked={mode === 'lst'}
+                onChange={() => setMode('lst')}
+                className="accent-[#0B4F4A]"
+              />
+              <span>Temp. real (°C)</span>
+            </label>
+          </div>
         </div>
       </div>
 
-      {/* Legend */}
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-        <div className="flex flex-wrap items-center gap-4">
-          <span className="inline-flex items-center gap-1.5 font-semibold text-[#EA4E1B]">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#EA4E1B]" />
-            Año seleccionado ({scope === 'province' ? Math.min(orangeYear, 2024) : orangeYear})
-          </span>
-          <span className="inline-flex items-center gap-1.5 font-semibold text-[#1D3E6E]">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#265EA8]" />
-            {scope === 'department'
-              ? 'Histórico El Niño (2015–16, 2023–24, 2009–10, 2019–20, 2004–05)'
-              : 'Serie histórica anual (2001–2024)'}
-          </span>
-        </div>
-        {scope === 'department' && (
-          <span className="text-slate-400">
-            Haz clic en cualquier departamento para abrirlo en el explorador animado
-          </span>
-        )}
-      </div>
+      {/* Full 1920x1080 Copernicus Historical Chart */}
+      <div className="relative flex min-h-0 flex-1 items-center justify-center bg-white">
+        <svg
+          viewBox={`0 0 ${SVG_W} ${SVG_H}`}
+          preserveAspectRatio="xMidYMid meet"
+          className="h-full max-h-full w-full select-none"
+        >
+          {/* Upper band: Title + Niño 3.4 Map + Double-arrow Legend */}
+          <g>
+            <text x="100" y="38" fill="#0F172A" fontSize="26" fontWeight="700">
+              {regionTitle} · Comparativa Histórica (Año {orangeYear} vs Históricos)
+            </text>
+            <text x="100" y="68" fill="#475569" fontSize="19">
+              Curva naranja: {orangeYear} · Curvas azules: episodios históricos más intensos
+              (2015–16, 2023–24, 2009–10, 2019–20, 2004–05)
+            </text>
 
-      {/* Grid of Charts */}
-      {scope === 'department' ? (
-        <div className="grid grid-cols-1 gap-x-6 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
-          {filteredDepts.map((dept) => (
-            <MiniDeptChart
-              key={dept.ubigeo}
-              dept={dept}
-              orangeYear={orangeYear}
-              mode={mode}
-              onSelect={onSelectDepartment}
+            <text x="100" y="98" fill="#0F172A" fontSize="17" fontWeight="600">
+              Dónde se mide el índice (Niño 3.4)
+            </text>
+            <image
+              href="/nino34.jpg"
+              x="100"
+              y="106"
+              width="520"
+              height="112"
+              preserveAspectRatio="xMidYMid slice"
+            />
+
+            <g transform="translate(100, 240)">
+              <text
+                x="260"
+                y="-4"
+                textAnchor="middle"
+                fill="#334155"
+                fontSize="15"
+                fontWeight="600"
+              >
+                Grados extra de temperatura superficial en {orangeYear} (°C)
+              </text>
+              <polygon points="0,12 28,4 28,20" fill="#1E3A8A" />
+              {[
+                '#1E3A8A',
+                '#2563EB',
+                '#60A5FA',
+                '#93C5FD',
+                '#DBEAFE',
+                '#F1F5F9',
+                '#FEF9C3',
+                '#FDE047',
+                '#FDBA74',
+                '#FB923C',
+                '#EA4E1B',
+                '#B91C1C',
+              ].map((col, idx) => (
+                <rect key={col} x={28 + idx * 38.6} y="4" width="38.8" height="16" fill={col} />
+              ))}
+              <polygon points="520,12 491.2,4 491.2,20" fill="#B91C1C" />
+              {[
+                { lbl: '-3', x: 28 },
+                { lbl: '-2', x: 105 },
+                { lbl: '-1', x: 182 },
+                { lbl: '0', x: 260 },
+                { lbl: '+1', x: 337 },
+                { lbl: '+2', x: 414 },
+                { lbl: '+3', x: 491 },
+              ].map((t) => (
+                <text
+                  key={t.lbl}
+                  x={t.x}
+                  y="36"
+                  fill="#64748B"
+                  fontSize="14"
+                  textAnchor="middle"
+                >
+                  {t.lbl}
+                </text>
+              ))}
+            </g>
+          </g>
+
+          {/* Horizontal Gridlines */}
+          {yTicks.map((t) => (
+            <g key={t.v}>
+              <line
+                x1={xToPx(0)}
+                x2={xToPx(23)}
+                y1={yToPx(t.v)}
+                y2={yToPx(t.v)}
+                stroke="#E2E8F0"
+                strokeWidth="2"
+              />
+              <text
+                x={PAD.left - 18}
+                y={yToPx(t.v) + 7}
+                textAnchor="end"
+                fill="#64748B"
+                fontSize="22"
+                fontWeight="500"
+              >
+                {t.label}
+              </text>
+            </g>
+          ))}
+
+          {/* Ocean Waves */}
+          {wavePaths.map((w) => (
+            <path
+              key={w.id}
+              d={w.d}
+              fill="none"
+              stroke="#6E9FCF"
+              strokeOpacity={w.alpha}
+              strokeWidth="2.4"
             />
           ))}
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-4">
-          {filteredProvinces.map((prov) => (
-            <MiniProvChart
-              key={prov.ubigeo}
-              prov={prov}
-              orangeYear={orangeYear}
-              mode={mode}
-            />
+
+          {/* Historical Blue Areas */}
+          {blueLayers.map((layer) =>
+            mode === 'anomaly' ? (
+              <path
+                key={layer.year}
+                d={buildAreaPath(layer.series.smoothed)}
+                fill={layer.fill}
+                fillOpacity="0.65"
+                stroke="white"
+                strokeWidth="2.5"
+              />
+            ) : (
+              <path
+                key={layer.year}
+                d={buildLinePath(layer.series.smoothed)}
+                fill="none"
+                stroke={layer.fill}
+                strokeOpacity="0.72"
+                strokeWidth="3.2"
+                strokeDasharray={layer.year === 2015 ? undefined : '8 6'}
+              />
+            )
+          )}
+
+          {/* Selected Orange Year Area ON TOP */}
+          <path
+            d={buildAreaPath(activeSeries.smoothed)}
+            fill="#EA4E1B"
+            fillOpacity={mode === 'anomaly' ? '0.88' : '0.26'}
+            stroke={mode === 'anomaly' ? 'white' : '#EA4E1B'}
+            strokeWidth={mode === 'anomaly' ? '2.8' : '4.5'}
+          />
+
+          {/* Direct Labels on Each Blue Mountain */}
+          {blueLayers.map((layer) => (
+            <text
+              key={`lbl-${layer.year}`}
+              x={xToPx(layer.series.peak.x)}
+              y={Math.min(yToPx(0.15), yToPx(layer.series.peak.y) + 32)}
+              textAnchor="middle"
+              fill="#1E3A5F"
+              fontSize="22"
+              fontWeight="800"
+              paintOrder="stroke"
+              stroke="white"
+              strokeWidth="6"
+              strokeLinejoin="round"
+            >
+              {layer.label}
+            </text>
           ))}
-        </div>
-      )}
+
+          {/* Direct Label on Active Orange Mountain */}
+          <text
+            x={xToPx(activeSeries.peak.x)}
+            y={Math.min(yToPx(0.15), yToPx(activeSeries.peak.y) + 34)}
+            textAnchor="middle"
+            fill="white"
+            fontSize="24"
+            fontWeight="800"
+            paintOrder="stroke"
+            stroke="#C2410C"
+            strokeWidth="5"
+            strokeLinejoin="round"
+          >
+            {orangeYear}
+          </text>
+
+          {/* Active Orange Peak Callout */}
+          <g>
+            <line
+              x1={xToPx(0.3)}
+              x2={xToPx(activeSeries.peak.x)}
+              y1={yToPx(activeSeries.peak.y)}
+              y2={yToPx(activeSeries.peak.y)}
+              stroke="#EA4E1B"
+              strokeDasharray="5 6"
+              strokeWidth="3.2"
+            />
+            <circle
+              cx={xToPx(activeSeries.peak.x)}
+              cy={yToPx(activeSeries.peak.y)}
+              r="8"
+              fill="#EA4E1B"
+              stroke="white"
+              strokeWidth="2.5"
+            />
+            <text
+              x={xToPx(0.3)}
+              y={yToPx(activeSeries.peak.y) - 14}
+              fill="#EA4E1B"
+              fontSize="40"
+              fontWeight="800"
+              paintOrder="stroke"
+              stroke="white"
+              strokeWidth="8"
+              strokeLinejoin="round"
+            >
+              {mode === 'anomaly'
+                ? `+${activeSeries.peak.y.toFixed(2)} °C`
+                : `${activeSeries.peak.y.toFixed(2)} °C`}
+            </text>
+            <text
+              x={xToPx(0.3) + 205}
+              y={yToPx(activeSeries.peak.y) - 20}
+              fill="#B45309"
+              fontSize="19"
+              fontWeight="600"
+              paintOrder="stroke"
+              stroke="white"
+              strokeWidth="6"
+              strokeLinejoin="round"
+            >
+              {activeSeries.peakMonthLabel} {orangeYear} · pico
+            </text>
+          </g>
+
+          {/* Highest Historical Blue Peak Callout */}
+          {topBlue && (
+            <g>
+              <line
+                x1={xToPx(topBlue.series.peak.x)}
+                x2={xToPx(Math.min(22.0, topBlue.series.peak.x + 2.0))}
+                y1={yToPx(topBlue.series.peak.y)}
+                y2={yToPx(topBlue.series.peak.y)}
+                stroke="#1D3E6E"
+                strokeDasharray="5 6"
+                strokeWidth="3"
+              />
+              <circle
+                cx={xToPx(topBlue.series.peak.x)}
+                cy={yToPx(topBlue.series.peak.y)}
+                r="7"
+                fill="#1D3E6E"
+              />
+              <text
+                x={xToPx(Math.min(19.3, topBlue.series.peak.x + 2.2))}
+                y={yToPx(topBlue.series.peak.y) + 8}
+                fill="#1D3E6E"
+                fontSize="34"
+                fontWeight="800"
+                paintOrder="stroke"
+                stroke="white"
+                strokeWidth="8"
+                strokeLinejoin="round"
+              >
+                {mode === 'anomaly'
+                  ? `+${topBlue.series.peak.y.toFixed(2)}°C`
+                  : `${topBlue.series.peak.y.toFixed(2)}°C`}
+              </text>
+              <text
+                x={xToPx(Math.min(19.3, topBlue.series.peak.x + 2.2))}
+                y={yToPx(topBlue.series.peak.y) + 32}
+                fill="#334155"
+                fontSize="18"
+                fontWeight="600"
+                paintOrder="stroke"
+                stroke="white"
+                strokeWidth="6"
+                strokeLinejoin="round"
+              >
+                Pico histórico ({topBlue.label})
+              </text>
+            </g>
+          )}
+
+          {/* 22 Month Labels */}
+          {MESES_22.map((m, i) => (
+            <text
+              key={i}
+              x={xToPx(i + 1)}
+              y={yToPx(-0.42 * yMonthScale)}
+              textAnchor="middle"
+              fill="#64748B"
+              fontSize="21"
+              fontWeight="500"
+            >
+              {m}
+            </text>
+          ))}
+
+          {/* 3 Period Brackets with generous margin */}
+          {brackets.map((b) => {
+            const yb = yToPx(-0.57 * yMonthScale);
+            const yt = yToPx(-0.51 * yMonthScale);
+            return (
+              <g key={b.label}>
+                <line
+                  x1={xToPx(b.xini)}
+                  x2={xToPx(b.xfin)}
+                  y1={yb}
+                  y2={yb}
+                  stroke={b.highlight ? '#EA4E1B' : '#CBD5E1'}
+                  strokeWidth="2.5"
+                />
+                <line
+                  x1={xToPx(b.xini)}
+                  x2={xToPx(b.xini)}
+                  y1={yb}
+                  y2={yt}
+                  stroke={b.highlight ? '#EA4E1B' : '#CBD5E1'}
+                  strokeWidth="2.5"
+                />
+                <line
+                  x1={xToPx(b.xfin)}
+                  x2={xToPx(b.xfin)}
+                  y1={yb}
+                  y2={yt}
+                  stroke={b.highlight ? '#EA4E1B' : '#CBD5E1'}
+                  strokeWidth="2.5"
+                />
+                <text
+                  x={xToPx((b.xini + b.xfin) / 2)}
+                  y={yb + 46}
+                  textAnchor="middle"
+                  fill={b.highlight ? '#EA4E1B' : '#64748B'}
+                  fontWeight={b.highlight ? '700' : '500'}
+                  fontSize="21"
+                >
+                  {b.label}
+                </text>
+              </g>
+            );
+          })}
+
+          {/* Baseline note */}
+          <text
+            x={xToPx(22.1)}
+            y={yToPx(0.08 * yMonthScale)}
+            textAnchor="end"
+            fill="#334155"
+            fontSize="20"
+            fontStyle="italic"
+            fontWeight="600"
+            paintOrder="stroke"
+            stroke="white"
+            strokeWidth="8"
+            strokeLinejoin="round"
+          >
+            Línea base: promedio 2001–2020
+          </text>
+        </svg>
+      </div>
     </div>
   );
 }
