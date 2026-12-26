@@ -6,6 +6,7 @@ import {
   getNationalDepartment,
   HISTORICAL_BLUE_YEARS,
   MESES_22,
+  placeNonOverlappingLabels,
   smoothCurveMonoHFC,
 } from '../utils/peruChartMath';
 
@@ -86,7 +87,24 @@ export default function HistoricalOverviewPage() {
   // If a province from another department was picked, resolve its parent department
   const effectiveDept = useMemo(() => {
     if (!activeProv) return activeDept;
-    return (
+    const placedLabels = useMemo(() => {
+    const avoid = [
+      {
+        x1: xToPx(0.3) - 10,
+        y1: yToPx(activeSeries.peak.y) - 62,
+        x2: xToPx(0.3) + 430,
+        y2: yToPx(activeSeries.peak.y) + 8,
+      },
+    ];
+    if (topBlue) {
+      const refY = yToPx(topBlue.series.peak.y);
+      const refX = xToPx(Math.min(19.3, topBlue.series.peak.x + 2.2));
+      avoid.push({ x1: refX - 10, y1: refY - 30, x2: refX + 210, y2: refY + 45 });
+    }
+    return placeNonOverlappingLabels(sortedAllLayers, xToPx, yToPx, avoid);
+  }, [sortedAllLayers, activeSeries, topBlue, yMax, yMin]);
+
+  return (
       peruData.departments.find((d) => d.ubigeo === activeProv.deptUbigeo) || activeDept
     );
   }, [activeProv, activeDept]);
@@ -122,10 +140,10 @@ export default function HistoricalOverviewPage() {
 
   const topBlue = blueLayers[0];
 
-  // 1920 x 1080 Copernicus layout
+  // 1920 x 1080 compact top padding (no images/legends)
   const SVG_W = 1920;
   const SVG_H = 1080;
-  const PAD = { top: 290, right: 70, bottom: 160, left: 100 };
+  const PAD = { top: 120, right: 70, bottom: 155, left: 100 };
 
   const yMax = useMemo(() => {
     if (mode === 'anomaly') {
@@ -203,6 +221,23 @@ export default function HistoricalOverviewPage() {
     },
     { xini: 16.65, xfin: 22.35, label: `Año siguiente (${orangeYear + 1})` },
   ];
+
+  const placedLabels = useMemo(() => {
+    const avoid = [
+      {
+        x1: xToPx(0.3) - 10,
+        y1: yToPx(activeSeries.peak.y) - 62,
+        x2: xToPx(0.3) + 430,
+        y2: yToPx(activeSeries.peak.y) + 8,
+      },
+    ];
+    if (topBlue) {
+      const refY = yToPx(topBlue.series.peak.y);
+      const refX = xToPx(Math.min(19.3, topBlue.series.peak.x + 2.2));
+      avoid.push({ x1: refX - 10, y1: refY - 30, x2: refX + 210, y2: refY + 45 });
+    }
+    return placeNonOverlappingLabels(sortedAllLayers, xToPx, yToPx, avoid);
+  }, [sortedAllLayers, activeSeries, topBlue, yMax, yMin]);
 
   return (
     <div className="mx-auto flex min-h-0 w-full max-w-[1680px] flex-1 flex-col justify-between gap-2 px-4 py-3 sm:px-6">
@@ -300,7 +335,24 @@ export default function HistoricalOverviewPage() {
           </span>
           {HISTORICAL_BLUE_YEARS.map((h) => {
             const checked = enabledBlueYears.includes(h.year);
-            return (
+            const placedLabels = useMemo(() => {
+    const avoid = [
+      {
+        x1: xToPx(0.3) - 10,
+        y1: yToPx(activeSeries.peak.y) - 62,
+        x2: xToPx(0.3) + 430,
+        y2: yToPx(activeSeries.peak.y) + 8,
+      },
+    ];
+    if (topBlue) {
+      const refY = yToPx(topBlue.series.peak.y);
+      const refX = xToPx(Math.min(19.3, topBlue.series.peak.x + 2.2));
+      avoid.push({ x1: refX - 10, y1: refY - 30, x2: refX + 210, y2: refY + 45 });
+    }
+    return placeNonOverlappingLabels(sortedAllLayers, xToPx, yToPx, avoid);
+  }, [sortedAllLayers, activeSeries, topBlue, yMax, yMin]);
+
+  return (
               <label key={h.year} className="flex cursor-pointer items-center gap-1.5">
                 <input
                   type="checkbox"
@@ -346,78 +398,14 @@ export default function HistoricalOverviewPage() {
           preserveAspectRatio="xMidYMid meet"
           className="h-full max-h-full w-full select-none"
         >
-          {/* Upper band: Title + Niño 3.4 Map + Double-arrow Legend */}
+          {/* Clean top title only (no images or legends) */}
           <g>
-            <text x="100" y="38" fill="#0F172A" fontSize="26" fontWeight="700">
+            <text x="100" y="42" fill="#0F172A" fontSize="28" fontWeight="700">
               {regionTitle} · Comparativa Histórica (Año {orangeYear} vs Históricos)
             </text>
-            <text x="100" y="68" fill="#475569" fontSize="19">
-              Curva naranja: {orangeYear} · Curvas azules: episodios históricos más intensos
-              (2015–16, 2023–24, 2009–10, 2019–20, 2004–05)
+            <text x="100" y="76" fill="#475569" fontSize="20">
+              Curva naranja: {orangeYear} · Curvas azules: episodios históricos seleccionados
             </text>
-
-            <text x="100" y="98" fill="#0F172A" fontSize="17" fontWeight="600">
-              Dónde se mide el índice (Niño 3.4)
-            </text>
-            <image
-              href="/nino34.jpg"
-              x="100"
-              y="106"
-              width="520"
-              height="112"
-              preserveAspectRatio="xMidYMid slice"
-            />
-
-            <g transform="translate(100, 240)">
-              <text
-                x="260"
-                y="-4"
-                textAnchor="middle"
-                fill="#334155"
-                fontSize="15"
-                fontWeight="600"
-              >
-                Grados extra de temperatura superficial en {orangeYear} (°C)
-              </text>
-              <polygon points="0,12 28,4 28,20" fill="#1E3A8A" />
-              {[
-                '#1E3A8A',
-                '#2563EB',
-                '#60A5FA',
-                '#93C5FD',
-                '#DBEAFE',
-                '#F1F5F9',
-                '#FEF9C3',
-                '#FDE047',
-                '#FDBA74',
-                '#FB923C',
-                '#EA4E1B',
-                '#B91C1C',
-              ].map((col, idx) => (
-                <rect key={col} x={28 + idx * 38.6} y="4" width="38.8" height="16" fill={col} />
-              ))}
-              <polygon points="520,12 491.2,4 491.2,20" fill="#B91C1C" />
-              {[
-                { lbl: '-3', x: 28 },
-                { lbl: '-2', x: 105 },
-                { lbl: '-1', x: 182 },
-                { lbl: '0', x: 260 },
-                { lbl: '+1', x: 337 },
-                { lbl: '+2', x: 414 },
-                { lbl: '+3', x: 491 },
-              ].map((t) => (
-                <text
-                  key={t.lbl}
-                  x={t.x}
-                  y="36"
-                  fill="#64748B"
-                  fontSize="14"
-                  textAnchor="middle"
-                >
-                  {t.lbl}
-                </text>
-              ))}
-            </g>
           </g>
 
           {/* Horizontal Gridlines */}
@@ -489,24 +477,37 @@ export default function HistoricalOverviewPage() {
             )
           )}
 
-          {/* Direct Labels on Each Mountain */}
-          {sortedAllLayers.map((layer) => (
-            <text
-              key={`lbl-${layer.year}-${layer.isActive ? 'act' : 'hist'}`}
-              x={xToPx(layer.series.peak.x)}
-              y={Math.min(yToPx(0.15), yToPx(layer.series.peak.y) + 32)}
-              textAnchor="middle"
-              fill={layer.isActive ? 'white' : '#1E3A5F'}
-              fontSize={layer.isActive ? '24' : '22'}
-              fontWeight="800"
-              paintOrder="stroke"
-              stroke={layer.isActive ? '#C2410C' : 'white'}
-              strokeWidth={layer.isActive ? '5' : '6'}
-              strokeLinejoin="round"
-            >
-              {layer.label}
-            </text>
-          ))}
+          {/* Non-overlapping Year Labels INSIDE each colored band */}
+          {placedLabels.map((lbl) => {
+            const isLightBand = lbl.fill === '#8EB7DC' || lbl.fill === '#CBE0F2';
+            const textColor = lbl.isActive
+              ? 'white'
+              : isLightBand
+                ? '#163A5F'
+                : 'white';
+            const haloColor = lbl.isActive
+              ? '#C2410C'
+              : isLightBand
+                ? 'white'
+                : '#1E3A5F';
+            return (
+              <text
+                key={`lbl-${lbl.key}`}
+                x={lbl.x}
+                y={lbl.y}
+                textAnchor="middle"
+                fill={textColor}
+                fontSize={lbl.isActive ? '24' : '21'}
+                fontWeight="800"
+                paintOrder="stroke"
+                stroke={haloColor}
+                strokeWidth="5"
+                strokeLinejoin="round"
+              >
+                {lbl.label}
+              </text>
+            );
+          })}
 
           {/* Active Orange Peak Callout */}
           <g>
@@ -625,7 +626,24 @@ export default function HistoricalOverviewPage() {
           {brackets.map((b) => {
             const yb = yToPx(-0.57 * yMonthScale);
             const yt = yToPx(-0.51 * yMonthScale);
-            return (
+            const placedLabels = useMemo(() => {
+    const avoid = [
+      {
+        x1: xToPx(0.3) - 10,
+        y1: yToPx(activeSeries.peak.y) - 62,
+        x2: xToPx(0.3) + 430,
+        y2: yToPx(activeSeries.peak.y) + 8,
+      },
+    ];
+    if (topBlue) {
+      const refY = yToPx(topBlue.series.peak.y);
+      const refX = xToPx(Math.min(19.3, topBlue.series.peak.x + 2.2));
+      avoid.push({ x1: refX - 10, y1: refY - 30, x2: refX + 210, y2: refY + 45 });
+    }
+    return placeNonOverlappingLabels(sortedAllLayers, xToPx, yToPx, avoid);
+  }, [sortedAllLayers, activeSeries, topBlue, yMax, yMin]);
+
+  return (
               <g key={b.label}>
                 <line
                   x1={xToPx(b.xini)}

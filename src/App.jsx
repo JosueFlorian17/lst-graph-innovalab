@@ -1,5 +1,5 @@
 import { Pause, Play, RotateCcw } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import HistoricalOverviewPage from './components/HistoricalOverviewPage';
 import peruData from './data/peruLstData.json';
 import {
@@ -8,6 +8,7 @@ import {
   getNationalDepartment,
   HISTORICAL_BLUE_YEARS,
   MESES_22,
+  placeNonOverlappingLabels,
 } from './utils/peruChartMath';
 
 const MIN_YEAR = 2002;
@@ -28,8 +29,6 @@ export default function App() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [speedMs, setSpeedMs] = useState(750);
   const [hoverIdx, setHoverIdx] = useState(null);
-  const [customImageUrl, setCustomImageUrl] = useState('/nino34.jpg');
-  const fileInputRef = useRef(null);
 
   const [rankLevel, setRankLevel] = useState('province'); // 'province' | 'district'
   const [rankOrder, setRankOrder] = useState('max'); // 'max' | 'min'
@@ -106,10 +105,10 @@ export default function App() {
     [activeDept, mode]
   );
 
-  // 1920 x 1080 internal resolution; PAD.top = 290 reserves space for map + double-arrow legend above +3°C
+  // 1920 x 1080 internal resolution; compact top padding (no images/legends)
   const SVG_W = 1920;
   const SVG_H = 1080;
-  const PAD = { top: 290, right: 70, bottom: 160, left: 100 };
+  const PAD = { top: 120, right: 70, bottom: 155, left: 100 };
 
   const yMax = useMemo(() => {
     if (mode === 'anomaly') {
@@ -235,15 +234,21 @@ export default function App() {
     ];
   }, [selectedYear, isElNinoActive]);
 
-  const handleImageUpload = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const url = URL.createObjectURL(file);
-    setCustomImageUrl(url);
-  };
-
   const activePeakY = yToPx(activeSeries.peak.y);
   const activePeakLabelX = xToPx(0.3);
+
+  const placedLabels = useMemo(() => {
+    const avoid = [
+      // Avoid active peak callout on top-left
+      { x1: activePeakLabelX - 10, y1: activePeakY - 62, x2: activePeakLabelX + 430, y2: activePeakY + 8 },
+    ];
+    if (selectedYear !== 2015 && enabledBlueYears.includes(2015)) {
+      const refY = yToPx(ref2015.peak.y);
+      const refX = xToPx(Math.min(19.3, ref2015.peak.x + 2.2));
+      avoid.push({ x1: refX - 10, y1: refY - 30, x2: refX + 210, y2: refY + 45 });
+    }
+    return placeNonOverlappingLabels(sortedAllLayers, xToPx, yToPx, avoid);
+  }, [sortedAllLayers, activePeakLabelX, activePeakY, selectedYear, enabledBlueYears, ref2015, yMax, yMin]);
 
   return (
     <div className="min-h-screen bg-white text-slate-900 lg:flex lg:h-screen lg:flex-col lg:overflow-hidden">
@@ -356,133 +361,23 @@ export default function App() {
 
           {/* 1920x1080 SVG Chart scaled to fit remaining viewport height */}
           <div className="relative flex min-h-0 flex-1 items-center justify-center bg-white">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              onChange={handleImageUpload}
-              className="hidden"
-            />
             <svg
               viewBox={`0 0 ${SVG_W} ${SVG_H}`}
               preserveAspectRatio="xMidYMid meet"
               className="h-full max-h-full w-full select-none"
               onMouseLeave={() => setHoverIdx(null)}
             >
-              {/* Top-left region summary + photo slot + color scale ALL in the upper band (y=20..240) */}
+              {/* Clean top title only (no images or color legends) */}
               <g>
-                <text x="100" y="38" fill="#0F172A" fontSize="26" fontWeight="700">
+                <text x="100" y="42" fill="#0F172A" fontSize="28" fontWeight="700">
                   {activeDept.name} · Año {selectedYear}
                 </text>
-                <text x="100" y="68" fill="#475569" fontSize="19">
+                <text x="100" y="76" fill="#475569" fontSize="20">
                   Media anual:{' '}
                   {activeYearlyMean !== null ? `${activeYearlyMean.toFixed(2)} °C` : '—'} · Base
                   2001–20: {activeDept.baselineYearly.toFixed(1)} °C · {deptProvinces.length}{' '}
                   provincias · {deptDistricts.length} distritos
                 </text>
-
-                {/* Photo Slot + Copernicus Double-Arrow Legend directly below it */}
-                <g
-                  className="cursor-pointer"
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  <text x="100" y="98" fill="#0F172A" fontSize="17" fontWeight="600">
-                    Dónde se mide el índice (Niño 3.4)
-                  </text>
-                  {customImageUrl ? (
-                    <image
-                      href={customImageUrl}
-                      x="100"
-                      y="106"
-                      width="520"
-                      height="112"
-                      preserveAspectRatio="xMidYMid slice"
-                    />
-                  ) : (
-                    <g>
-                      <rect
-                        x="100"
-                        y="106"
-                        width="520"
-                        height="112"
-                        rx="6"
-                        fill="#F8FAFC"
-                        stroke="#CBD5E1"
-                        strokeDasharray="8 6"
-                        strokeWidth="2"
-                      />
-                      <text
-                        x="360"
-                        y="168"
-                        textAnchor="middle"
-                        fill="#64748B"
-                        fontSize="18"
-                        fontWeight="600"
-                      >
-                        Tu imagen .png / .jpg (clic para cargar)
-                      </text>
-                    </g>
-                  )}
-                </g>
-
-                {/* Double-arrow Copernicus color bar centered directly below the map */}
-                <g transform="translate(100, 240)">
-                  <text
-                    x="260"
-                    y="-4"
-                    textAnchor="middle"
-                    fill="#334155"
-                    fontSize="15"
-                    fontWeight="600"
-                  >
-                    Grados extra de temperatura superficial en {selectedYear} (°C)
-                  </text>
-                  <polygon points="0,12 28,4 28,20" fill="#1E3A8A" />
-                  {[
-                    '#1E3A8A',
-                    '#2563EB',
-                    '#60A5FA',
-                    '#93C5FD',
-                    '#DBEAFE',
-                    '#F1F5F9',
-                    '#FEF9C3',
-                    '#FDE047',
-                    '#FDBA74',
-                    '#FB923C',
-                    '#EA4E1B',
-                    '#B91C1C',
-                  ].map((col, idx) => (
-                    <rect
-                      key={col}
-                      x={28 + idx * 38.6}
-                      y="4"
-                      width="38.8"
-                      height="16"
-                      fill={col}
-                    />
-                  ))}
-                  <polygon points="520,12 491.2,4 491.2,20" fill="#B91C1C" />
-                  {[
-                    { lbl: '-3', x: 28 },
-                    { lbl: '-2', x: 105 },
-                    { lbl: '-1', x: 182 },
-                    { lbl: '0', x: 260 },
-                    { lbl: '+1', x: 337 },
-                    { lbl: '+2', x: 414 },
-                    { lbl: '+3', x: 491 },
-                  ].map((t) => (
-                    <text
-                      key={t.lbl}
-                      x={t.x}
-                      y="36"
-                      fill="#64748B"
-                      fontSize="14"
-                      textAnchor="middle"
-                    >
-                      {t.lbl}
-                    </text>
-                  ))}
-                </g>
               </g>
 
               {/* Horizontal Gridlines */}
@@ -554,25 +449,34 @@ export default function App() {
                 )
               )}
 
-              {/* Direct Year Labels on EACH Mountain Crest */}
-              {sortedAllLayers.map((layer) => {
-                const px = xToPx(layer.series.peak.x);
-                const py = yToPx(layer.series.peak.y);
+              {/* Non-overlapping Year Labels INSIDE each colored band */}
+              {placedLabels.map((lbl) => {
+                const isLightBand = lbl.fill === '#8EB7DC' || lbl.fill === '#CBE0F2';
+                const textColor = lbl.isActive
+                  ? 'white'
+                  : isLightBand
+                    ? '#163A5F'
+                    : 'white';
+                const haloColor = lbl.isActive
+                  ? '#C2410C'
+                  : isLightBand
+                    ? 'white'
+                    : '#1E3A5F';
                 return (
                   <text
-                    key={`lbl-${layer.year}-${layer.isActive ? 'act' : 'hist'}`}
-                    x={px}
-                    y={Math.min(yToPx(0.15), py + 32)}
+                    key={`lbl-${lbl.key}`}
+                    x={lbl.x}
+                    y={lbl.y}
                     textAnchor="middle"
-                    fill={layer.isActive ? 'white' : '#1E3A5F'}
-                    fontSize={layer.isActive ? '24' : '22'}
+                    fill={textColor}
+                    fontSize={lbl.isActive ? '24' : '21'}
                     fontWeight="800"
                     paintOrder="stroke"
-                    stroke={layer.isActive ? '#C2410C' : 'white'}
-                    strokeWidth={layer.isActive ? '5' : '6'}
+                    stroke={haloColor}
+                    strokeWidth="5"
                     strokeLinejoin="round"
                   >
-                    {layer.label}
+                    {lbl.label}
                   </text>
                 );
               })}
@@ -819,28 +723,8 @@ export default function App() {
             )}
           </div>
 
-          {/* Compact Bottom Bar: Legend + Player + Year Strip */}
+          {/* Compact Bottom Bar: Player + Year Strip (no legend) */}
           <div className="shrink-0 space-y-2 border-t border-slate-200 pt-2">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-[#EA4E1B]">
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#EA4E1B]" />
-                  {selectedYear} (Año activo)
-                </span>
-                {HISTORICAL_BLUE_YEARS.filter((h) => enabledBlueYears.includes(h.year)).map((h) => (
-                  <span key={h.year} className="inline-flex items-center gap-1.5">
-                    <span
-                      className="h-2.5 w-2.5 rounded-full"
-                      style={{ backgroundColor: h.fill }}
-                    />
-                    {h.label}
-                  </span>
-                ))}
-              </div>
-              <span className="text-[11px] text-amber-700">
-                Subrayado = años con evento El Niño
-              </span>
-            </div>
 
             <div className="flex flex-wrap items-center gap-4">
               <button

@@ -184,6 +184,94 @@ export function get22MonthSeries(dept, year, mode = 'anomaly') {
   };
 }
 
+/**
+ * Calcula posiciones dentro de cada franja de color evitando cualquier colisión entre etiquetas
+ * y con los recuadros de picos (+X.XX °C).
+ */
+export function placeNonOverlappingLabels(layers, xToPx, yToPx, avoidBoxes = []) {
+  const placed = [];
+  const BOX_W = 110;
+  const BOX_H = 30;
+
+  const overlapsAny = (cx, cy) => {
+    for (const b of avoidBoxes) {
+      if (cx + BOX_W / 2 > b.x1 && cx - BOX_W / 2 < b.x2 && cy + BOX_H / 2 > b.y1 && cy - BOX_H / 2 < b.y2) {
+        return true;
+      }
+    }
+    for (const p of placed) {
+      if (Math.abs(cx - p.x) < BOX_W && Math.abs(cy - p.y) < BOX_H) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  // Process from frontmost (shortest) to backmost (tallest) so front labels get priority inside their bands
+  const frontToBack = [...layers].reverse();
+  const baseLinePx = yToPx(0);
+
+  for (const layer of frontToBack) {
+    const pts = layer.series.smoothed;
+    if (!pts.length) continue;
+
+    // Candidate points near the peak, then along the curve
+    const peakX = layer.series.peak.x;
+    const peakY = layer.series.peak.y;
+    const baseCandidates = [
+      { x: peakX, y: Math.max(0.12, peakY * 0.62) },
+      { x: peakX, y: Math.max(0.12, peakY * 0.42) },
+      { x: peakX, y: Math.max(0.12, peakY * 0.80) },
+    ];
+
+    // Add extra candidates along the curve sorted by height descending
+    const sampled = [...pts]
+      .filter((_, idx) => idx % 14 === 0)
+      .sort((a, b) => b.y - a.y)
+      .slice(0, 10)
+      .map((pt) => ({ x: pt.x, y: Math.max(0.12, pt.y * 0.58) }));
+
+    const candidates = [...baseCandidates, ...sampled];
+    let chosen = null;
+
+    for (const cand of candidates) {
+      const cx = xToPx(cand.x);
+      let cy = Math.min(baseLinePx - 18, yToPx(cand.y));
+      if (!overlapsAny(cx, cy)) {
+        chosen = { x: cx, y: cy };
+        break;
+      }
+      // Try slight vertical nudge inside band
+      for (const dy of [28, -28, 52]) {
+        const ny = Math.min(baseLinePx - 16, cy + dy);
+        if (!overlapsAny(cx, ny)) {
+          chosen = { x: cx, y: ny };
+          break;
+        }
+      }
+      if (chosen) break;
+    }
+
+    if (!chosen) {
+      chosen = {
+        x: xToPx(peakX),
+        y: Math.min(baseLinePx - 18, yToPx(Math.max(0.12, peakY * 0.55))),
+      };
+    }
+
+    placed.push({
+      key: `${layer.year}-${layer.isActive ? 'act' : 'hist'}`,
+      label: layer.label,
+      isActive: layer.isActive,
+      fill: layer.fill,
+      x: chosen.x,
+      y: chosen.y,
+    });
+  }
+
+  return placed;
+}
+
 export function getInterpretiveSentence(deptName, year, series, yearlyAnom, mode) {
   const elNinoTag = EL_NINO_YEARS[year];
   const peakVal = series.peak.y;
