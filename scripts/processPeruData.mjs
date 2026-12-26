@@ -139,6 +139,38 @@ const districts = distYearlyCSV.rows.map((row) => {
   };
 });
 
+// Reconstruct missing provinces (e.g. 150100 Lima Metropolitana) by averaging their districts
+const existingProvSet = new Set(provinces.map((p) => p.ubigeo));
+const districtsByProv = new Map();
+for (const d of districts) {
+  if (!existingProvSet.has(d.provUbigeo)) {
+    if (!districtsByProv.has(d.provUbigeo)) districtsByProv.set(d.provUbigeo, []);
+    districtsByProv.get(d.provUbigeo).push(d);
+  }
+}
+
+for (const [provUbigeo, distList] of districtsByProv.entries()) {
+  const meta = provMeta.get(provUbigeo);
+  const deptName = DEPT_NAMES[provUbigeo.slice(0, 2)] || '';
+  const yearly = years.map((_, yIdx) => {
+    const vals = distList.map((d) => d.yearly[yIdx]).filter((v) => v !== null);
+    return vals.length > 0
+      ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 1000) / 1000
+      : null;
+  });
+  provinces.push({
+    ubigeo: provUbigeo,
+    deptUbigeo: provUbigeo.slice(0, 2) + '0000',
+    name: meta?.name || `Provincia ${provUbigeo}`,
+    deptName,
+    capital: meta?.capital || '',
+    altitude: meta?.altitude ?? null,
+    yearly,
+  });
+}
+
+provinces.sort((a, b) => a.ubigeo.localeCompare(b.ubigeo));
+
 fs.mkdirSync('src/data', { recursive: true });
 const out = { months, years, departments, provinces, districts };
 fs.writeFileSync('src/data/peruLstData.json', JSON.stringify(out));
