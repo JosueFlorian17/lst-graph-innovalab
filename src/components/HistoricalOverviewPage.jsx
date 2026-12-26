@@ -64,6 +64,9 @@ export default function HistoricalOverviewPage() {
   const [selectedProvUbigeo, setSelectedProvUbigeo] = useState('ALL');
   const [orangeYear, setOrangeYear] = useState(2023);
   const [mode, setMode] = useState('anomaly');
+  const [enabledBlueYears, setEnabledBlueYears] = useState(() =>
+    HISTORICAL_BLUE_YEARS.map((h) => h.year)
+  );
 
   const activeDept = useMemo(
     () => allDepts.find((d) => d.ubigeo === selectedUbigeo) || nationalDept,
@@ -94,13 +97,28 @@ export default function HistoricalOverviewPage() {
   );
 
   const blueLayers = useMemo(() => {
-    return HISTORICAL_BLUE_YEARS.filter((h) => h.year !== orangeYear)
+    return HISTORICAL_BLUE_YEARS.filter(
+      (h) => h.year !== orangeYear && enabledBlueYears.includes(h.year)
+    )
       .map((h) => ({
         ...h,
         series: getProvinceAdjusted22MonthSeries(effectiveDept, activeProv, h.year, mode),
       }))
       .sort((a, b) => b.series.peak.y - a.series.peak.y);
-  }, [effectiveDept, activeProv, orangeYear, mode]);
+  }, [effectiveDept, activeProv, orangeYear, mode, enabledBlueYears]);
+
+  // Unified layers sorted tallest (back) -> shortest (front)
+  const sortedAllLayers = useMemo(() => {
+    const activeLayer = {
+      year: orangeYear,
+      label: String(orangeYear),
+      fill: '#EA4E1B',
+      isActive: true,
+      series: activeSeries,
+    };
+    const blues = blueLayers.map((b) => ({ ...b, isActive: false }));
+    return [activeLayer, ...blues].sort((a, b) => b.series.peak.y - a.series.peak.y);
+  }, [orangeYear, activeSeries, blueLayers]);
 
   const topBlue = blueLayers[0];
 
@@ -274,6 +292,53 @@ export default function HistoricalOverviewPage() {
         </div>
       </div>
 
+      {/* Checkboxes for Blue Historical Layers */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 text-xs text-slate-700">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span className="font-semibold text-slate-500">
+            Franjas azules ({enabledBlueYears.length}/{HISTORICAL_BLUE_YEARS.length}):
+          </span>
+          {HISTORICAL_BLUE_YEARS.map((h) => {
+            const checked = enabledBlueYears.includes(h.year);
+            return (
+              <label key={h.year} className="flex cursor-pointer items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={() =>
+                    setEnabledBlueYears((prev) =>
+                      prev.includes(h.year)
+                        ? prev.filter((y) => y !== h.year)
+                        : [...prev, h.year]
+                    )
+                  }
+                  className="accent-[#043F3B]"
+                />
+                <span
+                  className="h-2.5 w-2.5 rounded-full"
+                  style={{ backgroundColor: h.fill }}
+                />
+                <span className={checked ? 'font-semibold' : 'text-slate-400'}>{h.label}</span>
+              </label>
+            );
+          })}
+        </div>
+        <div className="flex items-center gap-3 text-[11px]">
+          <button
+            onClick={() => setEnabledBlueYears(HISTORICAL_BLUE_YEARS.map((h) => h.year))}
+            className="font-semibold text-[#043F3B] hover:underline"
+          >
+            Todas
+          </button>
+          <button
+            onClick={() => setEnabledBlueYears([])}
+            className="text-slate-400 hover:text-slate-700 hover:underline"
+          >
+            Ninguna
+          </button>
+        </div>
+      </div>
+
       {/* Full 1920x1080 Copernicus Historical Chart */}
       <div className="relative flex min-h-0 flex-1 items-center justify-center bg-white">
         <svg
@@ -391,20 +456,29 @@ export default function HistoricalOverviewPage() {
             />
           ))}
 
-          {/* Historical Blue Areas */}
-          {blueLayers.map((layer) =>
+          {/* All layers sorted tallest (back) -> shortest (front) */}
+          {sortedAllLayers.map((layer) =>
             mode === 'anomaly' ? (
               <path
-                key={layer.year}
+                key={`${layer.year}-${layer.isActive ? 'act' : 'hist'}`}
                 d={buildAreaPath(layer.series.smoothed)}
                 fill={layer.fill}
-                fillOpacity="0.65"
+                fillOpacity={layer.isActive ? '0.92' : '0.82'}
                 stroke="white"
-                strokeWidth="2.5"
+                strokeWidth="2.6"
+              />
+            ) : layer.isActive ? (
+              <path
+                key={`${layer.year}-act`}
+                d={buildAreaPath(layer.series.smoothed)}
+                fill="#EA4E1B"
+                fillOpacity="0.26"
+                stroke="#EA4E1B"
+                strokeWidth="4.5"
               />
             ) : (
               <path
-                key={layer.year}
+                key={`${layer.year}-hist`}
                 d={buildLinePath(layer.series.smoothed)}
                 fill="none"
                 stroke={layer.fill}
@@ -415,49 +489,24 @@ export default function HistoricalOverviewPage() {
             )
           )}
 
-          {/* Selected Orange Year Area ON TOP */}
-          <path
-            d={buildAreaPath(activeSeries.smoothed)}
-            fill="#EA4E1B"
-            fillOpacity={mode === 'anomaly' ? '0.88' : '0.26'}
-            stroke={mode === 'anomaly' ? 'white' : '#EA4E1B'}
-            strokeWidth={mode === 'anomaly' ? '2.8' : '4.5'}
-          />
-
-          {/* Direct Labels on Each Blue Mountain */}
-          {blueLayers.map((layer) => (
+          {/* Direct Labels on Each Mountain */}
+          {sortedAllLayers.map((layer) => (
             <text
-              key={`lbl-${layer.year}`}
+              key={`lbl-${layer.year}-${layer.isActive ? 'act' : 'hist'}`}
               x={xToPx(layer.series.peak.x)}
               y={Math.min(yToPx(0.15), yToPx(layer.series.peak.y) + 32)}
               textAnchor="middle"
-              fill="#1E3A5F"
-              fontSize="22"
+              fill={layer.isActive ? 'white' : '#1E3A5F'}
+              fontSize={layer.isActive ? '24' : '22'}
               fontWeight="800"
               paintOrder="stroke"
-              stroke="white"
-              strokeWidth="6"
+              stroke={layer.isActive ? '#C2410C' : 'white'}
+              strokeWidth={layer.isActive ? '5' : '6'}
               strokeLinejoin="round"
             >
               {layer.label}
             </text>
           ))}
-
-          {/* Direct Label on Active Orange Mountain */}
-          <text
-            x={xToPx(activeSeries.peak.x)}
-            y={Math.min(yToPx(0.15), yToPx(activeSeries.peak.y) + 34)}
-            textAnchor="middle"
-            fill="white"
-            fontSize="24"
-            fontWeight="800"
-            paintOrder="stroke"
-            stroke="#C2410C"
-            strokeWidth="5"
-            strokeLinejoin="round"
-          >
-            {orangeYear}
-          </text>
 
           {/* Active Orange Peak Callout */}
           <g>

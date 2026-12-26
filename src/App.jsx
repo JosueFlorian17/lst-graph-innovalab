@@ -88,6 +88,19 @@ export default function App() {
     return [...blueSeriesList].sort((a, b) => b.series.peak.y - a.series.peak.y);
   }, [blueSeriesList]);
 
+  // Unified layers sorted from tallest (back) to shortest (front) so shorter curves are never hidden
+  const sortedAllLayers = useMemo(() => {
+    const activeLayer = {
+      year: selectedYear,
+      label: String(selectedYear),
+      fill: '#EA4E1B',
+      isActive: true,
+      series: activeSeries,
+    };
+    const blues = blueSeriesList.map((b) => ({ ...b, isActive: false }));
+    return [activeLayer, ...blues].sort((a, b) => b.series.peak.y - a.series.peak.y);
+  }, [selectedYear, activeSeries, blueSeriesList]);
+
   const ref2015 = useMemo(
     () => get22MonthSeries(activeDept, 2015, mode),
     [activeDept, mode]
@@ -234,32 +247,40 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-white text-slate-900 lg:flex lg:h-screen lg:flex-col lg:overflow-hidden">
-      {/* Minimal flat page switcher (no heavy header) */}
-      <nav className="mx-auto flex w-full max-w-[1680px] shrink-0 items-center gap-6 border-b border-slate-200 px-4 pt-2.5 sm:px-6">
-        <button
-          onClick={() => setPageTab('explorer')}
-          className={`pb-2 text-xs font-semibold transition sm:text-sm ${
-            pageTab === 'explorer'
-              ? 'border-b-2 border-[#0B4F4A] text-[#0B4F4A]'
-              : 'text-slate-500 hover:text-slate-900'
-          }`}
-        >
-          Explorador por año
-        </button>
-        <button
-          onClick={() => {
-            setIsPlaying(false);
-            setPageTab('overview');
-          }}
-          className={`pb-2 text-xs font-semibold transition sm:text-sm ${
-            pageTab === 'overview'
-              ? 'border-b-2 border-[#0B4F4A] text-[#0B4F4A]'
-              : 'text-slate-500 hover:text-slate-900'
-          }`}
-        >
-          Panorama histórico (Departamentos y Provincias)
-        </button>
-      </nav>
+      {/* Dark teal header matching InnovaLab style: no logo, title "Temperaturas promedio", tabs on right */}
+      <header className="w-full shrink-0 bg-[#043F3B] text-white">
+        <div className="mx-auto flex max-w-[1680px] items-center justify-between px-4 py-2.5 sm:px-6">
+          <h1 className="text-sm font-bold tracking-tight sm:text-base">
+            Temperaturas promedio
+          </h1>
+
+          <nav className="flex items-center gap-6 text-xs sm:text-sm">
+            <button
+              onClick={() => setPageTab('explorer')}
+              className={`pb-0.5 transition ${
+                pageTab === 'explorer'
+                  ? 'border-b-2 border-teal-300 font-semibold text-white'
+                  : 'text-teal-100/75 hover:text-white'
+              }`}
+            >
+              Explorador por año
+            </button>
+            <button
+              onClick={() => {
+                setIsPlaying(false);
+                setPageTab('overview');
+              }}
+              className={`pb-0.5 transition ${
+                pageTab === 'overview'
+                  ? 'border-b-2 border-teal-300 font-semibold text-white'
+                  : 'text-teal-100/75 hover:text-white'
+              }`}
+            >
+              Panorama histórico
+            </button>
+          </nav>
+        </div>
+      </header>
 
       {pageTab === 'overview' ? (
         <HistoricalOverviewPage />
@@ -500,20 +521,29 @@ export default function App() {
                 />
               ))}
 
-              {/* Compact Ocean Waves */}
-              {sortedBlueLayers.map((layer) =>
+              {/* All layers sorted tallest (back) -> shortest (front) so shortest is NEVER covered */}
+              {sortedAllLayers.map((layer) =>
                 mode === 'anomaly' ? (
                   <path
-                    key={layer.year}
+                    key={`${layer.year}-${layer.isActive ? 'act' : 'hist'}`}
                     d={buildAreaPath(layer.series.smoothed)}
                     fill={layer.fill}
-                    fillOpacity="0.55"
+                    fillOpacity={layer.isActive ? '0.92' : '0.82'}
                     stroke="white"
-                    strokeWidth="2.5"
+                    strokeWidth="2.6"
+                  />
+                ) : layer.isActive ? (
+                  <path
+                    key={`${layer.year}-act`}
+                    d={buildAreaPath(layer.series.smoothed)}
+                    fill="#EA4E1B"
+                    fillOpacity="0.26"
+                    stroke="#EA4E1B"
+                    strokeWidth="4.5"
                   />
                 ) : (
                   <path
-                    key={layer.year}
+                    key={`${layer.year}-hist`}
                     d={buildLinePath(layer.series.smoothed)}
                     fill="none"
                     stroke={layer.fill}
@@ -524,54 +554,28 @@ export default function App() {
                 )
               )}
 
-              {/* Active Selected Year Area (#EA4E1B) ON TOP */}
-              <path
-                d={buildAreaPath(activeSeries.smoothed)}
-                fill="#EA4E1B"
-                fillOpacity={mode === 'anomaly' ? '0.88' : '0.26'}
-                stroke={mode === 'anomaly' ? 'white' : '#EA4E1B'}
-                strokeWidth={mode === 'anomaly' ? '2.8' : '4.5'}
-                className="transition-all duration-300"
-              />
-
-              {/* Direct Year Labels on EACH Blue Mountain Crest */}
-              {sortedBlueLayers.map((layer) => {
+              {/* Direct Year Labels on EACH Mountain Crest */}
+              {sortedAllLayers.map((layer) => {
                 const px = xToPx(layer.series.peak.x);
                 const py = yToPx(layer.series.peak.y);
                 return (
                   <text
-                    key={`lbl-${layer.year}`}
+                    key={`lbl-${layer.year}-${layer.isActive ? 'act' : 'hist'}`}
                     x={px}
                     y={Math.min(yToPx(0.15), py + 32)}
                     textAnchor="middle"
-                    fill="#1E3A5F"
-                    fontSize="22"
+                    fill={layer.isActive ? 'white' : '#1E3A5F'}
+                    fontSize={layer.isActive ? '24' : '22'}
                     fontWeight="800"
                     paintOrder="stroke"
-                    stroke="white"
-                    strokeWidth="6"
+                    stroke={layer.isActive ? '#C2410C' : 'white'}
+                    strokeWidth={layer.isActive ? '5' : '6'}
                     strokeLinejoin="round"
                   >
                     {layer.label}
                   </text>
                 );
               })}
-
-              {/* Direct Year Label on Active Orange Mountain Crest */}
-              <text
-                x={xToPx(activeSeries.peak.x)}
-                y={Math.min(yToPx(0.15), activePeakY + 34)}
-                textAnchor="middle"
-                fill="white"
-                fontSize="24"
-                fontWeight="800"
-                paintOrder="stroke"
-                stroke="#C2410C"
-                strokeWidth="5"
-                strokeLinejoin="round"
-              >
-                {selectedYear}
-              </text>
 
               {/* Peak Callout for Active Year */}
               <g>
