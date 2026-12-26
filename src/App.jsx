@@ -132,10 +132,7 @@ const BLUE_PALETTE_BY_RANK = ['#265EA8', '#447BB8', '#6498C8', '#8EB7DC', '#CBE0
     return sortLayersBackToFront([activeLayer, ...blues]);
   }, [selectedYear, activeSeries, sortedBlueLayers]);
 
-  const ref2015 = useMemo(
-    () => getRegionAdjusted22MonthSeries(effectiveDept, activeProv, activeDist, 2015, mode),
-    [effectiveDept, activeProv, activeDist, mode]
-  );
+  const topBlue = sortedBlueLayers[0] || null;
 
   // 1920 x 1080 internal resolution; compact top padding (no images/legends)
   const SVG_W = 1920;
@@ -270,13 +267,13 @@ const BLUE_PALETTE_BY_RANK = ['#265EA8', '#447BB8', '#6498C8', '#8EB7DC', '#CBE0
         y2: activePeakY + 16,
       },
     ];
-    if (selectedYear !== 2015 && enabledBlueYears.includes(2015)) {
-      const refY = yToPx(ref2015.peak.y);
-      const refX = xToPx(Math.min(19.3, ref2015.peak.x + 2.2));
+    if (topBlue) {
+      const refY = yToPx(topBlue.series.peak.y);
+      const refX = xToPx(Math.min(19.3, topBlue.series.peak.x + 2.2));
       avoid.push({ x1: refX - 20, y1: refY - 35, x2: refX + 230, y2: refY + 50 });
     }
     return placeNonOverlappingLabels(sortedAllLayers, xToPx, yToPx, avoid);
-  }, [sortedAllLayers, activePeakLabelX, activePeakY, activeSeries, selectedYear, enabledBlueYears, ref2015, yMax, yMin]);
+  }, [sortedAllLayers, activePeakLabelX, activePeakY, activeSeries, topBlue, yMax, yMin]);
 
   return (
     <div className="min-h-screen bg-white text-slate-900 lg:flex lg:h-screen lg:flex-col lg:overflow-hidden">
@@ -581,27 +578,27 @@ const BLUE_PALETTE_BY_RANK = ['#265EA8', '#447BB8', '#6498C8', '#8EB7DC', '#CBE0
                 </text>
               </g>
 
-              {/* Reference Peak Callout (2015-16) */}
-              {selectedYear !== 2015 && enabledBlueYears.includes(2015) && (
+              {/* Highest Blue Historical Peak Callout (dynamic per region) */}
+              {topBlue && (
                 <g>
                   <line
-                    x1={xToPx(ref2015.peak.x)}
-                    x2={xToPx(Math.min(22.0, ref2015.peak.x + 2.0))}
-                    y1={yToPx(ref2015.peak.y)}
-                    y2={yToPx(ref2015.peak.y)}
+                    x1={xToPx(topBlue.series.peak.x)}
+                    x2={xToPx(Math.min(22.0, topBlue.series.peak.x + 2.0))}
+                    y1={yToPx(topBlue.series.peak.y)}
+                    y2={yToPx(topBlue.series.peak.y)}
                     stroke="#1D3E6E"
                     strokeDasharray="5 6"
                     strokeWidth="3"
                   />
                   <circle
-                    cx={xToPx(ref2015.peak.x)}
-                    cy={yToPx(ref2015.peak.y)}
+                    cx={xToPx(topBlue.series.peak.x)}
+                    cy={yToPx(topBlue.series.peak.y)}
                     r="7"
                     fill="#1D3E6E"
                   />
                   <text
-                    x={xToPx(Math.min(19.3, ref2015.peak.x + 2.2))}
-                    y={yToPx(ref2015.peak.y) + 8}
+                    x={xToPx(Math.min(19.3, topBlue.series.peak.x + 2.2))}
+                    y={yToPx(topBlue.series.peak.y) + 8}
                     fill="#1D3E6E"
                     fontSize="34"
                     fontWeight="800"
@@ -611,12 +608,12 @@ const BLUE_PALETTE_BY_RANK = ['#265EA8', '#447BB8', '#6498C8', '#8EB7DC', '#CBE0
                     strokeLinejoin="round"
                   >
                     {mode === 'anomaly'
-                      ? `+${ref2015.peak.y.toFixed(2)}°C`
-                      : `${ref2015.peak.y.toFixed(2)}°C`}
+                      ? `+${topBlue.series.peak.y.toFixed(2)}°C`
+                      : `${topBlue.series.peak.y.toFixed(2)}°C`}
                   </text>
                   <text
-                    x={xToPx(Math.min(19.3, ref2015.peak.x + 2.2))}
-                    y={yToPx(ref2015.peak.y) + 32}
+                    x={xToPx(Math.min(19.3, topBlue.series.peak.x + 2.2))}
+                    y={yToPx(topBlue.series.peak.y) + 32}
                     fill="#334155"
                     fontSize="18"
                     fontWeight="600"
@@ -625,7 +622,7 @@ const BLUE_PALETTE_BY_RANK = ['#265EA8', '#447BB8', '#6498C8', '#8EB7DC', '#CBE0
                     strokeWidth="6"
                     strokeLinejoin="round"
                   >
-                    El Niño 2015-16
+                    Pico histórico ({topBlue.label})
                   </text>
                 </g>
               )}
