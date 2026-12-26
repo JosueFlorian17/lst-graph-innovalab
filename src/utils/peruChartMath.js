@@ -205,9 +205,10 @@ export function getRegionAdjusted22MonthSeries(dept, prov, dist, year, mode) {
   const offset =
     mode === 'anomaly' ? (subYearly - subBase) - (deptYearly - deptBase) : subYearly - deptYearly;
 
-  const rawValues = baseSeries.rawValues.map((v) =>
-    mode === 'anomaly' ? Math.max(0, v + offset) : v + offset
-  );
+  const rawValues = baseSeries.anomalies.map((anom, k) => {
+    if (mode === 'anomaly') return Math.max(0, anom + offset);
+    return baseSeries.absValues[k] + offset;
+  });
   const absValues = baseSeries.absValues.map((v) => v + offset);
   const anomalies = baseSeries.anomalies.map((v) => v + offset);
 
@@ -233,6 +234,22 @@ export function getRegionAdjusted22MonthSeries(dept, prov, dist, year, mode) {
     peak,
     peakMonthLabel: MESES_22[peakMonthIdx] || 'Ene',
   };
+}
+
+/**
+ * Calcula el máximo global en toda la historia (2002-2025) para la región seleccionada,
+ * para fijar la escala Y en torno al año más cálido de esa región.
+ */
+export function getRegionGlobalYMax(dept, prov, dist, mode) {
+  let maxPeak = mode === 'anomaly' ? 3.2 : 30;
+  for (let yr = 2002; yr <= 2025; yr++) {
+    const s = getRegionAdjusted22MonthSeries(dept, prov, dist, yr, mode);
+    if (s.peak.y > maxPeak) maxPeak = s.peak.y;
+  }
+  if (mode === 'anomaly') {
+    return Math.ceil((maxPeak + 0.35) * 2) / 2;
+  }
+  return Math.ceil(maxPeak / 5) * 5 + 3;
 }
 
 /**

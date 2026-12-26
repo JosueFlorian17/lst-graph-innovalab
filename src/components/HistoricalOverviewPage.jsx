@@ -4,6 +4,7 @@ import {
   EL_NINO_YEARS,
   getNationalDepartment,
   getRegionAdjusted22MonthSeries,
+  getRegionGlobalYMax,
   HISTORICAL_BLUE_YEARS,
   MESES_22,
   placeNonOverlappingLabels,
@@ -102,21 +103,10 @@ export default function HistoricalOverviewPage() {
   const SVG_H = 1080;
   const PAD = { top: 120, right: 70, bottom: 155, left: 100 };
 
-  const yMax = useMemo(() => {
-    if (mode === 'anomaly') {
-      const m = Math.max(
-        3.4,
-        activeSeries.peak.y,
-        ...blueLayers.map((b) => b.series.peak.y)
-      );
-      return Math.ceil((m + 0.35) * 2) / 2;
-    }
-    const m = Math.max(
-      ...activeSeries.rawValues,
-      ...blueLayers.flatMap((b) => b.series.rawValues)
-    );
-    return Math.ceil(m / 5) * 5 + 3;
-  }, [mode, activeSeries, blueLayers]);
+  const yMax = useMemo(
+    () => getRegionGlobalYMax(effectiveDept, activeProv, activeDist, mode),
+    [effectiveDept, activeProv, activeDist, mode]
+  );
 
   const yMin = mode === 'anomaly' ? -0.78 : -10;
   const xToPx = (x) => PAD.left + (x / 23) * (SVG_W - PAD.left - PAD.right);
@@ -152,10 +142,12 @@ export default function HistoricalOverviewPage() {
 
   const yTicks = useMemo(() => {
     if (mode === 'anomaly') {
-      const ticks = [0, 1, 2, 3];
-      if (yMax >= 4.2) ticks.push(4);
-      if (yMax >= 5.2) ticks.push(5);
-      return ticks.map((v) => ({ v, label: v === 0 ? '0' : `+${v}°C` }));
+      const step = yMax > 6 ? 2 : 1;
+      const ticks = [];
+      for (let v = 0; v <= Math.floor(yMax); v += step) {
+        ticks.push({ v, label: v === 0 ? '0' : `+${v}°C` });
+      }
+      return ticks;
     }
     const ticks = [];
     for (let v = 0; v <= yMax; v += 10) ticks.push({ v, label: `${v}°C` });

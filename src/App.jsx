@@ -11,6 +11,7 @@ import {
   MESES_22,
   placeNonOverlappingLabels,
   sortLayersBackToFront,
+  getRegionGlobalYMax,
 } from './utils/peruChartMath';
 
 const MIN_YEAR = 2002;
@@ -141,21 +142,10 @@ const BLUE_PALETTE_BY_RANK = ['#265EA8', '#447BB8', '#6498C8', '#8EB7DC', '#CBE0
   const SVG_H = 1080;
   const PAD = { top: 120, right: 70, bottom: 155, left: 100 };
 
-  const yMax = useMemo(() => {
-    if (mode === 'anomaly') {
-      const maxVal = Math.max(
-        3.4,
-        activeSeries.peak.y,
-        ...blueSeriesList.map((b) => b.series.peak.y)
-      );
-      return Math.ceil((maxVal + 0.35) * 2) / 2;
-    }
-    const maxLst = Math.max(
-      ...activeSeries.rawValues,
-      ...blueSeriesList.flatMap((b) => b.series.rawValues)
-    );
-    return Math.ceil(maxLst / 5) * 5 + 3;
-  }, [mode, activeSeries, blueSeriesList]);
+  const yMax = useMemo(
+    () => getRegionGlobalYMax(effectiveDept, activeProv, activeDist, mode),
+    [effectiveDept, activeProv, activeDist, mode]
+  );
 
   const yMin = mode === 'anomaly' ? -0.78 : -10;
 
@@ -200,13 +190,12 @@ const BLUE_PALETTE_BY_RANK = ['#265EA8', '#447BB8', '#6498C8', '#8EB7DC', '#CBE0
 
   const yTicks = useMemo(() => {
     if (mode === 'anomaly') {
-      const ticks = [0, 1, 2, 3];
-      if (yMax >= 4.2) ticks.push(4);
-      if (yMax >= 5.2) ticks.push(5);
-      return ticks.map((v) => ({
-        v,
-        label: v === 0 ? '0' : `+${v}°C`,
-      }));
+      const step = yMax > 6 ? 2 : 1;
+      const ticks = [];
+      for (let v = 0; v <= Math.floor(yMax); v += step) {
+        ticks.push({ v, label: v === 0 ? '0' : `+${v}°C` });
+      }
+      return ticks;
     }
     const step = 10;
     const ticks = [];
