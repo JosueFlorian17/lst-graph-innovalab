@@ -10,7 +10,7 @@ import {
 } from './utils/peruChartMath';
 
 const MIN_YEAR = 2002;
-const MAX_YEAR = 2024;
+const MAX_YEAR = 2025;
 
 export default function App() {
   const nationalDept = useMemo(() => getNationalDepartment(), []);
@@ -166,8 +166,16 @@ export default function App() {
     return ticks;
   }, [mode, yMax]);
 
-  const yearIdx = selectedYear - 2001;
-  const activeYearlyMean = activeDept.yearly[yearIdx] ?? null;
+  const yearIdx = Math.min(selectedYear - 2001, peruData.years.length - 1);
+  const rankingYear = peruData.years[yearIdx];
+  const activeYearlyMean =
+    selectedYear <= 2024
+      ? (activeDept.yearly[yearIdx] ?? null)
+      : (() => {
+          // Promedio Ene-Jul 2025 desde datos mensuales
+          const vals = activeDept.monthly.slice(24 * 12).filter((v) => v !== null && v !== undefined);
+          return vals.length > 0 ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+        })();
 
   const rankingRows = useMemo(() => {
     const source = rankLevel === 'province' ? deptProvinces : deptDistricts;
@@ -702,8 +710,8 @@ export default function App() {
                 Línea base: promedio 2001–2020
               </text>
 
-              {/* Hover Columns */}
-              {MESES_22.map((_, i) => {
+              {/* Hover Columns (only for months with available data) */}
+              {activeSeries.rawValues.map((_, i) => {
                 const colW = (xToPx(2) - xToPx(1)) * 0.98;
                 return (
                   <rect
@@ -719,7 +727,7 @@ export default function App() {
               })}
 
               {/* Hover Crosshair */}
-              {hoverIdx !== null && (
+              {hoverIdx !== null && hoverIdx < activeSeries.rawValues.length && (
                 <g pointerEvents="none">
                   <line
                     x1={xToPx(hoverIdx + 1)}
@@ -742,7 +750,7 @@ export default function App() {
               )}
             </svg>
 
-            {hoverIdx !== null && (
+            {hoverIdx !== null && hoverIdx < activeSeries.rawValues.length && (
               <div className="pointer-events-none absolute right-4 top-16 text-right text-xs text-slate-700">
                 <div className="font-bold text-slate-900">
                   {MESES_22[hoverIdx]}{' '}
@@ -885,7 +893,9 @@ export default function App() {
           <div className="shrink-0">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-normal text-slate-900">Ranking (Top 10)</h2>
-              <span className="text-xs font-semibold text-slate-500">{selectedYear}</span>
+              <span className="text-xs font-semibold text-slate-500">
+                {rankingYear === selectedYear ? selectedYear : `${rankingYear} (últ. anual)`}
+              </span>
             </div>
 
             <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-sm">

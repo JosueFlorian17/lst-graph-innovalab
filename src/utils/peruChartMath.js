@@ -143,22 +143,27 @@ export function get22MonthSeries(dept, year, mode = 'anomaly') {
   const rawValues = [];
   const anomalies = [];
   const absValues = [];
+  const xs = [];
 
   for (let k = 0; k < 22; k++) {
     const idx = startIdx + k;
+    if (idx < 0 || idx >= dept.monthly.length || dept.monthly[idx] === null || dept.monthly[idx] === undefined) {
+      break;
+    }
     const monthOfYear = (8 + k) % 12; // 0=Jan..11=Dec
-    const lst = dept.monthly[idx] ?? dept.baselineMonthly[monthOfYear];
+    const lst = dept.monthly[idx];
     const base = dept.baselineMonthly[monthOfYear];
     const anom = Math.round((lst - base) * 1000) / 1000;
 
+    xs.push(k + 1);
     absValues.push(lst);
     anomalies.push(anom);
     rawValues.push(mode === 'anomaly' ? Math.max(0, anom) : lst);
   }
 
-  const xs = Array.from({ length: 22 }, (_, i) => i + 1);
-  const smoothed = smoothCurveMonoHFC(xs, rawValues, 260);
-  let peak = smoothed[0];
+  const nPts = Math.max(30, Math.round((xs.length / 22) * 260));
+  const smoothed = smoothCurveMonoHFC(xs, rawValues, nPts);
+  let peak = smoothed[0] || { x: 1, y: 0 };
   let peakMonthIdx = 0;
   for (let i = 0; i < rawValues.length; i++) {
     if (rawValues[i] > rawValues[peakMonthIdx]) peakMonthIdx = i;
@@ -175,7 +180,7 @@ export function get22MonthSeries(dept, year, mode = 'anomaly') {
     absValues,
     smoothed,
     peak,
-    peakMonthLabel: MESES_22[peakMonthIdx],
+    peakMonthLabel: MESES_22[peakMonthIdx] || 'Ene',
   };
 }
 
