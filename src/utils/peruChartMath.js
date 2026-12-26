@@ -185,6 +185,57 @@ export function get22MonthSeries(dept, year, mode = 'anomaly') {
 }
 
 /**
+ * Ajusta la serie mensual de 22 meses de un departamento usando el nivel anual real
+ * de una provincia o distrito seleccionado (Departamento -> Provincia -> Distrito).
+ */
+export function getRegionAdjusted22MonthSeries(dept, prov, dist, year, mode) {
+  const baseSeries = get22MonthSeries(dept, year, mode);
+  const subRegion = dist || prov;
+  if (!subRegion) return baseSeries;
+
+  const yIdx = Math.min(Math.max(0, year - 2001), subRegion.yearly.length - 1);
+  const subYearly = subRegion.yearly[yIdx];
+  const deptYearly = dept.yearly[yIdx];
+  if (subYearly === null || subYearly === undefined || deptYearly === null || deptYearly === undefined) {
+    return baseSeries;
+  }
+
+  const subBase = subRegion.yearly.slice(0, 20).reduce((a, b) => a + (b ?? 0), 0) / 20;
+  const deptBase = dept.baselineYearly;
+  const offset =
+    mode === 'anomaly' ? (subYearly - subBase) - (deptYearly - deptBase) : subYearly - deptYearly;
+
+  const rawValues = baseSeries.rawValues.map((v) =>
+    mode === 'anomaly' ? Math.max(0, v + offset) : v + offset
+  );
+  const absValues = baseSeries.absValues.map((v) => v + offset);
+  const anomalies = baseSeries.anomalies.map((v) => v + offset);
+
+  const xs = baseSeries.xs;
+  const nPts = Math.max(30, Math.round((xs.length / 22) * 260));
+  const smoothed = smoothCurveMonoHFC(xs, rawValues, nPts);
+
+  let peak = smoothed[0] || { x: 1, y: 0 };
+  let peakMonthIdx = 0;
+  for (let i = 0; i < rawValues.length; i++) {
+    if (rawValues[i] > rawValues[peakMonthIdx]) peakMonthIdx = i;
+  }
+  for (const pt of smoothed) {
+    if (pt.y > peak.y) peak = pt;
+  }
+
+  return {
+    ...baseSeries,
+    rawValues,
+    absValues,
+    anomalies,
+    smoothed,
+    peak,
+    peakMonthLabel: MESES_22[peakMonthIdx] || 'Ene',
+  };
+}
+
+/**
  * Calcula posiciones dentro de cada franja de color evitando cualquier colisión entre etiquetas
  * y con los recuadros de picos (+X.XX °C).
  */

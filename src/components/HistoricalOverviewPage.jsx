@@ -2,60 +2,12 @@ import { useMemo, useState } from 'react';
 import peruData from '../data/peruLstData.json';
 import {
   EL_NINO_YEARS,
-  get22MonthSeries,
   getNationalDepartment,
+  getRegionAdjusted22MonthSeries,
   HISTORICAL_BLUE_YEARS,
   MESES_22,
   placeNonOverlappingLabels,
-  smoothCurveMonoHFC,
 } from '../utils/peruChartMath';
-
-/**
- * Construye una serie de 22 meses para una provincia combinando la estacionalidad mensual
- * de su departamento con el nivel anual real de la provincia (del CSV provincial).
- */
-function getProvinceAdjusted22MonthSeries(dept, prov, year, mode) {
-  const baseSeries = get22MonthSeries(dept, year, mode);
-  if (!prov) return baseSeries;
-
-  const yIdx = Math.min(Math.max(0, year - 2001), prov.yearly.length - 1);
-  const provYearly = prov.yearly[yIdx];
-  const deptYearly = dept.yearly[yIdx];
-  if (provYearly === null || deptYearly === null) return baseSeries;
-
-  const provBase =
-    prov.yearly.slice(0, 20).reduce((a, b) => a + (b ?? 0), 0) / 20;
-  const deptBase = dept.baselineYearly;
-
-  const offset =
-    mode === 'anomaly'
-      ? (provYearly - provBase) - (deptYearly - deptBase)
-      : provYearly - deptYearly;
-
-  const rawValues = baseSeries.rawValues.map((v) =>
-    mode === 'anomaly' ? Math.max(0, v + offset) : v + offset
-  );
-  const xs = baseSeries.xs;
-  const nPts = Math.max(30, Math.round((xs.length / 22) * 260));
-  const smoothed = smoothCurveMonoHFC(xs, rawValues, nPts);
-
-  let peak = smoothed[0] || { x: 1, y: 0 };
-  let peakMonthIdx = 0;
-  for (let i = 0; i < rawValues.length; i++) {
-    if (rawValues[i] > rawValues[peakMonthIdx]) peakMonthIdx = i;
-  }
-  for (const pt of smoothed) {
-    if (pt.y > peak.y) peak = pt;
-  }
-
-  return {
-    ...baseSeries,
-    rawValues,
-    smoothed,
-    peak,
-    peakMonthLabel: MESES_22[peakMonthIdx] || 'Ene',
-  };
-}
 
 export default function HistoricalOverviewPage() {
   const nationalDept = useMemo(() => getNationalDepartment(), []);
@@ -63,6 +15,7 @@ export default function HistoricalOverviewPage() {
 
   const [selectedUbigeo, setSelectedUbigeo] = useState('000000');
   const [selectedProvUbigeo, setSelectedProvUbigeo] = useState('ALL');
+  const [selectedDistUbigeo, setSelectedDistUbigeo] = useState('ALL');
   const [orangeYear, setOrangeYear] = useState(2023);
   const [mode, setMode] = useState('anomaly');
   const [enabledBlueYears, setEnabledBlueYears] = useState(() =>
@@ -79,47 +32,36 @@ export default function HistoricalOverviewPage() {
     return peruData.provinces.filter((p) => p.deptUbigeo === selectedUbigeo);
   }, [selectedUbigeo]);
 
+  const deptDistricts = useMemo(() => {
+    let list =
+      selectedUbigeo === '000000'
+        ? peruData.districts
+        : peruData.districts.filter((d) => d.deptUbigeo === selectedUbigeo);
+    if (selectedProvUbigeo !== 'ALL') {
+      list = list.filter((d) => d.provUbigeo === selectedProvUbigeo);
+    }
+    return list;
+  }, [selectedUbigeo, selectedProvUbigeo]);
+
   const activeProv = useMemo(() => {
     if (selectedProvUbigeo === 'ALL') return null;
     return deptProvinces.find((p) => p.ubigeo === selectedProvUbigeo) || null;
   }, [deptProvinces, selectedProvUbigeo]);
 
-  // If a province from another department was picked, resolve its parent department
-  const effectiveDept = useMemo(() => {
-    if (!activeProv) return activeDept;
-    const placedLabels = useMemo(() => {
-    const activePeakY = yToPx(activeSeries.peak.y);
-    const activePeakX = xToPx(0.3);
-    const avoid = [
-      {
-        x1: activePeakX - 20,
-        y1: activePeakY - 75,
-        x2: activePeakX + 490,
-        y2: activePeakY + 20,
-      },
-      {
-        x1: activePeakX,
-        y1: activePeakY - 16,
-        x2: xToPx(activeSeries.peak.x) + 16,
-        y2: activePeakY + 16,
-      },
-    ];
-    if (topBlue) {
-      const refY = yToPx(topBlue.series.peak.y);
-      const refX = xToPx(Math.min(19.3, topBlue.series.peak.x + 2.2));
-      avoid.push({ x1: refX - 20, y1: refY - 35, x2: refX + 230, y2: refY + 50 });
-    }
-    return placeNonOverlappingLabels(sortedAllLayers, xToPx, yToPx, avoid);
-  }, [sortedAllLayers, activeSeries, topBlue, yMax, yMin]);
+  const activeDist = useMemo(() => {
+    if (selectedDistUbigeo === 'ALL') return null;
+    return deptDistricts.find((d) => d.ubigeo === selectedDistUbigeo) || null;
+  }, [deptDistricts, selectedDistUbigeo]);
 
-  return (
-      peruData.departments.find((d) => d.ubigeo === activeProv.deptUbigeo) || activeDept
-    );
-  }, [activeProv, activeDept]);
+  const effectiveDept = useMemo(() => {
+    const sub = activeDist || activeProv;
+    if (!sub) return activeDept;
+    return peruData.departments.find((d) => d.ubigeo === sub.deptUbigeo) || activeDept;
+  }, [activeDist, activeProv, activeDept]);
 
   const activeSeries = useMemo(
-    () => getProvinceAdjusted22MonthSeries(effectiveDept, activeProv, orangeYear, mode),
-    [effectiveDept, activeProv, orangeYear, mode]
+    () => getRegionAdjusted22MonthSeries(effectiveDept, activeProv, activeDist, orangeYear, mode),
+    [effectiveDept, activeProv, activeDist, orangeYear, mode]
   );
 
   const BLUE_PALETTE_BY_RANK = ['#265EA8', '#447BB8', '#6498C8', '#8EB7DC', '#CBE0F2'];
@@ -130,14 +72,14 @@ export default function HistoricalOverviewPage() {
     )
       .map((h) => ({
         ...h,
-        series: getProvinceAdjusted22MonthSeries(effectiveDept, activeProv, h.year, mode),
+        series: getRegionAdjusted22MonthSeries(effectiveDept, activeProv, activeDist, h.year, mode),
       }))
       .sort((a, b) => b.series.peak.y - a.series.peak.y)
       .map((layer, idx) => ({
         ...layer,
         fill: BLUE_PALETTE_BY_RANK[Math.min(idx, BLUE_PALETTE_BY_RANK.length - 1)],
       }));
-  }, [effectiveDept, activeProv, orangeYear, mode, enabledBlueYears]);
+  }, [effectiveDept, activeProv, activeDist, orangeYear, mode, enabledBlueYears]);
 
   // Unified layers sorted tallest (back) -> shortest (front)
   const sortedAllLayers = useMemo(() => {
@@ -221,9 +163,11 @@ export default function HistoricalOverviewPage() {
 
   const yMonthScale = mode === 'anomaly' ? 1 : (yMax - yMin) / 4.5;
   const isElNinoActive = Boolean(EL_NINO_YEARS[orangeYear]);
-  const regionTitle = activeProv
-    ? `${activeProv.name} (${effectiveDept.name})`
-    : effectiveDept.name;
+  const regionTitle = activeDist
+    ? `Distrito ${activeDist.ubigeo.slice(4)} · ${activeDist.provName}, ${effectiveDept.name}`
+    : activeProv
+      ? `${activeProv.name} (${effectiveDept.name})`
+      : effectiveDept.name;
 
   const brackets = [
     { xini: 0.65, xfin: 4.35, label: `Año previo (${orangeYear - 1})` },
@@ -263,8 +207,8 @@ export default function HistoricalOverviewPage() {
 
   return (
     <div className="mx-auto flex min-h-0 w-full max-w-[1680px] flex-1 flex-col justify-between gap-2 px-4 py-3 sm:px-6">
-      {/* Top Filters: Departamento + Provincia + Año en naranja + Escala */}
-      <div className="grid shrink-0 grid-cols-1 gap-4 border-b border-slate-200 pb-2.5 sm:grid-cols-4">
+      {/* Top Filters: Departamento -> Provincia -> Distrito -> Año en naranja -> Escala */}
+      <div className="grid shrink-0 grid-cols-1 gap-4 border-b border-slate-200 pb-2.5 sm:grid-cols-5">
         <div>
           <label className="mb-0.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">
             Departamento
@@ -274,12 +218,13 @@ export default function HistoricalOverviewPage() {
             onChange={(e) => {
               setSelectedUbigeo(e.target.value);
               setSelectedProvUbigeo('ALL');
+              setSelectedDistUbigeo('ALL');
             }}
             className="w-full border-b border-slate-300 bg-transparent py-1 text-sm font-semibold text-slate-900 focus:border-[#0B4F4A] focus:outline-none"
           >
             {allDepts.map((d) => (
               <option key={d.ubigeo} value={d.ubigeo}>
-                {d.ubigeo === '000000' ? d.name : `${d.code2} – ${d.name}`}
+                {d.name}
               </option>
             ))}
           </select>
@@ -291,13 +236,34 @@ export default function HistoricalOverviewPage() {
           </label>
           <select
             value={selectedProvUbigeo}
-            onChange={(e) => setSelectedProvUbigeo(e.target.value)}
+            onChange={(e) => {
+              setSelectedProvUbigeo(e.target.value);
+              setSelectedDistUbigeo('ALL');
+            }}
             className="w-full border-b border-slate-300 bg-transparent py-1 text-sm font-semibold text-slate-900 focus:border-[#0B4F4A] focus:outline-none"
           >
             <option value="ALL">Todas ({deptProvinces.length})</option>
             {deptProvinces.map((p) => (
               <option key={p.ubigeo} value={p.ubigeo}>
-                {p.name} ({p.ubigeo})
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label className="mb-0.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            Distrito
+          </label>
+          <select
+            value={selectedDistUbigeo}
+            onChange={(e) => setSelectedDistUbigeo(e.target.value)}
+            className="w-full border-b border-slate-300 bg-transparent py-1 text-sm font-semibold text-slate-900 focus:border-[#0B4F4A] focus:outline-none"
+          >
+            <option value="ALL">Todos ({deptDistricts.length})</option>
+            {deptDistricts.map((d) => (
+              <option key={d.ubigeo} value={d.ubigeo}>
+                Distrito {d.ubigeo.slice(4)} ({d.provName})
               </option>
             ))}
           </select>

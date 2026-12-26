@@ -6,6 +6,7 @@ import {
   EL_NINO_YEARS,
   get22MonthSeries,
   getNationalDepartment,
+  getRegionAdjusted22MonthSeries,
   HISTORICAL_BLUE_YEARS,
   MESES_22,
   placeNonOverlappingLabels,
@@ -24,6 +25,7 @@ export default function App() {
   const [pageTab, setPageTab] = useState('explorer'); // 'explorer' | 'overview'
   const [selectedUbigeo, setSelectedUbigeo] = useState('000000');
   const [selectedProvUbigeo, setSelectedProvUbigeo] = useState('ALL');
+  const [selectedDistUbigeo, setSelectedDistUbigeo] = useState('ALL');
   const [selectedYear, setSelectedYear] = useState(2023);
   const [mode, setMode] = useState('anomaly'); // 'anomaly' (grados extra) | 'lst' (temperatura real)
   const [isPlaying, setIsPlaying] = useState(false);
@@ -59,7 +61,28 @@ export default function App() {
 
   useEffect(() => {
     setSelectedProvUbigeo('ALL');
+    setSelectedDistUbigeo('ALL');
   }, [selectedUbigeo]);
+
+  useEffect(() => {
+    setSelectedDistUbigeo('ALL');
+  }, [selectedProvUbigeo]);
+
+  const activeProv = useMemo(() => {
+    if (selectedProvUbigeo === 'ALL') return null;
+    return deptProvinces.find((p) => p.ubigeo === selectedProvUbigeo) || null;
+  }, [deptProvinces, selectedProvUbigeo]);
+
+  const activeDist = useMemo(() => {
+    if (selectedDistUbigeo === 'ALL') return null;
+    return deptDistricts.find((d) => d.ubigeo === selectedDistUbigeo) || null;
+  }, [deptDistricts, selectedDistUbigeo]);
+
+  const effectiveDept = useMemo(() => {
+    const sub = activeDist || activeProv;
+    if (!sub) return activeDept;
+    return peruData.departments.find((d) => d.ubigeo === sub.deptUbigeo) || activeDept;
+  }, [activeDist, activeProv, activeDept]);
 
   useEffect(() => {
     if (!isPlaying) return;
@@ -70,8 +93,8 @@ export default function App() {
   }, [isPlaying, speedMs]);
 
   const activeSeries = useMemo(
-    () => get22MonthSeries(activeDept, selectedYear, mode),
-    [activeDept, selectedYear, mode]
+    () => getRegionAdjusted22MonthSeries(effectiveDept, activeProv, activeDist, selectedYear, mode),
+    [effectiveDept, activeProv, activeDist, selectedYear, mode]
   );
 
   const blueSeriesList = useMemo(() => {
@@ -79,9 +102,9 @@ export default function App() {
       (h) => h.year !== selectedYear && enabledBlueYears.includes(h.year)
     ).map((h) => ({
       ...h,
-      series: get22MonthSeries(activeDept, h.year, mode),
+      series: getRegionAdjusted22MonthSeries(effectiveDept, activeProv, activeDist, h.year, mode),
     }));
-  }, [activeDept, selectedYear, mode, enabledBlueYears]);
+  }, [effectiveDept, activeProv, activeDist, selectedYear, mode, enabledBlueYears]);
 
 const BLUE_PALETTE_BY_RANK = ['#265EA8', '#447BB8', '#6498C8', '#8EB7DC', '#CBE0F2'];
 
@@ -108,8 +131,8 @@ const BLUE_PALETTE_BY_RANK = ['#265EA8', '#447BB8', '#6498C8', '#8EB7DC', '#CBE0
   }, [selectedYear, activeSeries, sortedBlueLayers]);
 
   const ref2015 = useMemo(
-    () => get22MonthSeries(activeDept, 2015, mode),
-    [activeDept, mode]
+    () => getRegionAdjusted22MonthSeries(effectiveDept, activeProv, activeDist, 2015, mode),
+    [effectiveDept, activeProv, activeDist, mode]
   );
 
   // 1920 x 1080 internal resolution; compact top padding (no images/legends)
@@ -311,8 +334,8 @@ const BLUE_PALETTE_BY_RANK = ['#265EA8', '#447BB8', '#6498C8', '#8EB7DC', '#CBE0
         <main className="mx-auto grid min-h-0 w-full max-w-[1680px] flex-1 grid-cols-1 gap-6 px-4 py-3 sm:px-6 lg:grid-cols-12">
         {/* Left/Main Column: fits 100% inside 1920x1080 without scrolling */}
         <section className="flex min-h-0 flex-col justify-between gap-2 lg:col-span-9">
-          {/* Flat Minimal Filters */}
-          <div className="grid shrink-0 grid-cols-1 gap-4 border-b border-slate-200 pb-2.5 sm:grid-cols-3">
+          {/* Flat Minimal Filters: Departamento -> Provincia -> Distrito -> Escala */}
+          <div className="grid shrink-0 grid-cols-1 gap-4 border-b border-slate-200 pb-2.5 sm:grid-cols-4">
             <div>
               <label className="mb-0.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">
                 Departamento
@@ -324,7 +347,7 @@ const BLUE_PALETTE_BY_RANK = ['#265EA8', '#447BB8', '#6498C8', '#8EB7DC', '#CBE0
               >
                 {allDepartments.map((d) => (
                   <option key={d.ubigeo} value={d.ubigeo}>
-                    {d.ubigeo === '000000' ? d.name : `${d.code2} – ${d.name}`}
+                    {d.name}
                   </option>
                 ))}
               </select>
@@ -332,17 +355,35 @@ const BLUE_PALETTE_BY_RANK = ['#265EA8', '#447BB8', '#6498C8', '#8EB7DC', '#CBE0
 
             <div>
               <label className="mb-0.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                Provincia (filtra distritos)
+                Provincia
               </label>
               <select
                 value={selectedProvUbigeo}
                 onChange={(e) => setSelectedProvUbigeo(e.target.value)}
                 className="w-full border-b border-slate-300 bg-transparent py-1 text-sm font-semibold text-slate-900 focus:border-[#0B4F4A] focus:outline-none"
               >
-                <option value="ALL">Todas las provincias ({deptProvinces.length})</option>
+                <option value="ALL">Todas ({deptProvinces.length})</option>
                 {deptProvinces.map((p) => (
                   <option key={p.ubigeo} value={p.ubigeo}>
-                    {p.name} ({p.ubigeo})
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-0.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                Distrito
+              </label>
+              <select
+                value={selectedDistUbigeo}
+                onChange={(e) => setSelectedDistUbigeo(e.target.value)}
+                className="w-full border-b border-slate-300 bg-transparent py-1 text-sm font-semibold text-slate-900 focus:border-[#0B4F4A] focus:outline-none"
+              >
+                <option value="ALL">Todos ({deptDistricts.length})</option>
+                {deptDistricts.map((d) => (
+                  <option key={d.ubigeo} value={d.ubigeo}>
+                    Distrito {d.ubigeo.slice(4)} ({d.provName})
                   </option>
                 ))}
               </select>
@@ -352,7 +393,7 @@ const BLUE_PALETTE_BY_RANK = ['#265EA8', '#447BB8', '#6498C8', '#8EB7DC', '#CBE0
               <label className="mb-0.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">
                 Escala (°C)
               </label>
-              <div className="flex items-center gap-5 py-1 text-sm">
+              <div className="flex items-center gap-4 py-1 text-sm">
                 <label className="flex cursor-pointer items-center gap-1.5 font-medium text-slate-800">
                   <input
                     type="radio"
@@ -388,7 +429,12 @@ const BLUE_PALETTE_BY_RANK = ['#265EA8', '#447BB8', '#6498C8', '#8EB7DC', '#CBE0
               {/* Clean top title only (no images or color legends) */}
               <g>
                 <text x="100" y="42" fill="#0F172A" fontSize="28" fontWeight="700">
-                  {activeDept.name} · Año {selectedYear}
+                  {activeDist
+                    ? `Distrito ${activeDist.ubigeo.slice(4)} · ${activeDist.provName}, ${effectiveDept.name}`
+                    : activeProv
+                      ? `${activeProv.name} (${effectiveDept.name})`
+                      : effectiveDept.name}{' '}
+                  · Año {selectedYear}
                 </text>
                 <text x="100" y="76" fill="#475569" fontSize="20">
                   Media anual:{' '}
